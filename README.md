@@ -1,15 +1,16 @@
 # AI-Assisted Network Automation Lab
 
-An experimental network automation lab built with Proxmox, EVE-NG, Python, Ansible, Fortigate and Cisco Firewalls, Cisco switches, routers, linux servers and clients.
-
-The project explores how **AI, network telemetry, and automation** can work together to improve network visibility, troubleshooting, and operational efficiency. The initial focus is classic 3-tier campus network design, with an architecture intended to support broader network automation experiments over time.
+An experimental network automation and observability lab built with Proxmox VE, EVE-NG, Cisco virtual routers and switches, Cisco ASAv, FortiGate,
+Ubuntu, Python, and Ansible. 
+The goal is to explore how **network telemetry, topology awareness, AI-assisted troubleshooting, and controlled automation** can work together.
+The lab uses a realistic campus network and separate application, management, automation, and monitoring segments. 
 
 ## Objectives
 
 - **Network automation:** Automate repetitive tasks through APIs, Python, and Ansible.
 - **Telemetry and observability:** Collect and analyze network state, device health, events, and operational data.
 - **Topology awareness:** Build an understanding of network devices, links, routing, and dependencies.
-- **AI-assisted troubleshooting:** Use **locally hosted** language models to interpret telemetry, correlate symptoms, and help identify root causes.
+- **AI-assisted troubleshooting:** Use **local language models** to interpret telemetry, correlate symptoms, and help identify root causes.
 - **Controlled remediation:** Explore AI-assisted corrective actions with validation and safeguards.
 - **Reproducible experiments:** Use virtual network environments to simulate failures, test hypotheses, and evaluate automation workflows.
 
@@ -31,22 +32,27 @@ The project explores how **AI, network telemetry, and automation** can work toge
 
 ## Current / Planned VLAN and VM Structure
 
-- VLAN 10 — Users: Two Ubuntu Desktop VMs, generate user traffic.
-- VLAN 20 — Server VLAN: Ubuntu Server VM, containerized application stack.
-- VLAN 30 — OOB Management: Ubuntu Server VM, act as the recovery and management network.
-- VLAN 200 — Automation VM: Ubuntu Server VM; source of truth; Github integration
-- VLAN 201 — AI VM: local LLMs; Ollama; Dual-NIC for possible rented GPU access
-- VLAN 210 — Telemetry VM: metrics, logs, traces, probes
-- Possible AI VM gateway later on
+- **VLAN 10 — Users**: Two Ubuntu Desktop VMs, generate different user traffic.
+- **VLAN 20 — Application Server**: Ubuntu Server VM running Nginx and FastAPI; containerized application stack planned.
+- **VLAN 21** — Database Server: Ubuntu Server VM with PostgreSQL planned.
+- **VLAN 30 — OOB Management**: Ubuntu Server VM, act as the recovery and management network, providing DNS, NTP, DHCP, and central rsyslog services.
+- **VLAN 200 — Automation**: Ubuntu Server VM running Python and Ansible; source of truth; Github integration
+- **VLAN 201 — AI** VM for local LLMs; Ollama; dual-NIC configuration for potential remote GPU access.
+- **VLAN 210 — Telemetry**: Planned VM for metrics, logs, traces and probes.
+- **Future**: Possible dedicated AI VM gateway.
 
 ## Current Implementation
 
-- Authenticate and connect from the automation VM to the devices.
-- Retrieve and decode device running configurations, inventory information.
-- Running python(VS Code) and Ansible to retrieve and push configurations.
-- NTP, DHCP, rsyslog on Management VM.
-- Save results and configuration output for analysis.
-- Maintain automation code and lab workflows in version control, GitHub connection.
+- Authenticate and connect to network devices from the automation VM.
+- Retrieve and decode device configurations and inventory information.
+- Use Python (VS Code) and Ansible to retrieve and deploy configurations.
+- Configure two Ubuntu clients in VLAN 10 with different simulated traffic profiles.
+- Run Nginx and FastAPI services on the VLAN 20 application server.
+- Provide DNS, NTP, DHCP, and central rsyslog services from the management VM.
+- Forward structured syslog events from both VLAN 10 clients to the central syslog server.
+- Automate Ubuntu client configuration and script deployment using Ansible.
+- Save device configurations and operational data for analysis.
+- Maintain automation scripts and lab documentation in GitHub.
 
 ## Planned Development
 
