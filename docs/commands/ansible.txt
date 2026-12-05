@@ -1,0 +1,25 @@
+# Dry run before applying a play
+
+ansible-playbook playbooks/linux/configure_dns.yml \
+  -e ansible_become_password= \
+  --check --diff
+  
+  
+--check: Simulates the changes without modifying the server.
+--diff: Displays differences between the current Netplan configuration and our template.
+-e ansible_become_password=: Overrides the inherited sudo password, allowing passwordless sudo.
+
+
+# Run a play
+
+ansible-playbook playbooks/linux/configure_dns.yml \
+  -e ansible_become_password=
+
+# Apply netplan
+
+ansible ubuntu-server \
+  -b \
+  -m ansible.builtin.command \
+  -a "netplan apply" \
+  -e ansible_become_password=
+

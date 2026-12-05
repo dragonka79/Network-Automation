@@ -1,0 +1,33 @@
+---
+- name: Configure VLAN 20 Ubuntu server DNS using Netplan
+  hosts: vlan20_servers
+  become: true
+  gather_facts: false
+
+  vars:
+    netplan_file: /etc/netplan/00-installer-config.yaml
+
+  tasks:
+    - name: Deploy Netplan configuration with backup
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../../templates/linux/netplan-ubuntu-server-config.yaml.j2"
+        dest: "{{ netplan_file }}"
+        owner: root
+        group: root
+        mode: '0600'
+        backup: true
+      register: netplan_deployment
+
+    - name: Validate Netplan configuration without applying it
+      ansible.builtin.command:
+        cmd: netplan generate
+      changed_when: false
+      when: netplan_deployment.changed
+
+    - name: Report whether a network activation is needed
+      ansible.builtin.debug:
+        msg: >-
+          {{ 'Netplan file changed and generated successfully. Run netplan apply in a
+          separately controlled step after reviewing the configuration.'
+          if netplan_deployment.changed else
+          'Netplan configuration is unchanged; no activation needed.' }}

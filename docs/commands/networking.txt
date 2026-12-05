@@ -1,0 +1,35 @@
+## resolvectl query ubuntu-mgmt.lab.local
+ubuntu-mgmt.lab.local: 10.0.30.50              -- link: ens19
+
+-- Information acquired via protocol DNS in 56.3ms.
+-- Data is authenticated: no; Data was acquired via local or encrypted transport: no
+-- Data from: network
+zolcs@ubuntu-server:/etc/netplan$
+
+ ## dig @10.0.30.50 google.com  # calling 10.0.30.50 to resolve google.com
+
+; <<>> DiG 9.20.24-1ubuntu0.5-Ubuntu <<>> @10.0.30.50 google.com
+; (1 server found)
+;; global options: +cmd
+;; Got answer:
+;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 63376
+;; flags: qr rd ra; QUERY: 1, ANSWER: 6, AUTHORITY: 0, ADDITIONAL: 1
+
+;; OPT PSEUDOSECTION:
+; EDNS: version: 0, flags:; udp: 1232
+;; QUESTION SECTION:
+;google.com.                    IN      A
+
+;; ANSWER SECTION:
+google.com.             23      IN      A       142.250.109.100
+google.com.             23      IN      A       142.250.109.101
+google.com.             23      IN      A       142.250.109.113
+google.com.             23      IN      A       142.250.109.138
+google.com.             23      IN      A       142.250.109.139
+google.com.             23      IN      A       142.250.109.102
+
+;; Query time: 33 msec
+;; SERVER: 10.0.30.50#53(10.0.30.50) (UDP)
+;; WHEN: Sat Dec 05 10:46:16 UTC 2026
+;; MSG SIZE  rcvd: 135
+
