@@ -1,0 +1,26 @@
+# Managed by Ansible. VLAN 20 Ubuntu application server.
+network:
+  version: 2
+  ethernets:
+    ens18:
+      match:
+        macaddress: "bc:24:11:8b:f2:02"
+      set-name: ens18
+      addresses:
+        - 192.168.0.170/24
+      dhcp6: true
+    ens19:
+      match:
+        macaddress: "bc:24:11:eb:da:20"
+      set-name: ens19
+      addresses:
+        - 10.0.20.50/24
+      dhcp6: true
+      nameservers:
+        addresses:
+          - 10.0.30.50
+        search:
+          - lab.local
+      routes:
+        - to: default
+          via: 10.0.20.1
