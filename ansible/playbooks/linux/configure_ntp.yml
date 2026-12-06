@@ -1,0 +1,72 @@
+---
+- name: Configure lab Chrony clients
+  hosts: vlan10_clients:vlan20_servers
+  become: true
+  gather_facts: false
+  serial: 1
+
+  vars:
+    lab_ntp_server: 10.0.30.50
+    chrony_source_dir: /etc/chrony/sources.d
+    ubuntu_source_file: "{{ chrony_source_dir }}/ubuntu-ntp-pools.sources"
+
+  tasks:
+    - name: Check for Ubuntu's default NTP source file
+      ansible.builtin.stat:
+        path: "{{ ubuntu_source_file }}"
+      register: ubuntu_source
+
+    - name: Preserve original Ubuntu NTP source file before removing it
+      ansible.builtin.copy:
+        src: "{{ ubuntu_source_file }}"
+        dest: "{{ ubuntu_source_file }}.disabled"
+        remote_src: true
+        owner: root
+        group: root
+        mode: '0644'
+        force: false
+      when: ubuntu_source.stat.exists
+
+    - name: Remove public Ubuntu NTP sources
+      ansible.builtin.file:
+        path: "{{ ubuntu_source_file }}"
+        state: absent
+      notify: Restart Chrony
+
+    - name: Deploy internal lab NTP source
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../../templates/linux/chrony-client.conf.j2"
+        dest: "{{ chrony_source_dir }}/lab-ntp.sources"
+        owner: root
+        group: root
+        mode: '0644'
+        backup: true
+      notify: Restart Chrony
+
+    - name: Validate Chrony configuration before restarting
+      ansible.builtin.command:
+        cmd: chronyd -p -f /etc/chrony/chrony.conf
+      changed_when: false
+      when: not ansible_check_mode
+
+    - name: Activate validated Chrony configuration
+      ansible.builtin.meta: flush_handlers
+      when: not ansible_check_mode
+
+    - name: Show NTP sources after configuration
+      ansible.builtin.command:
+        cmd: chronyc sources -n
+      register: ntp_sources
+      changed_when: false
+      when: not ansible_check_mode
+
+    - name: Display NTP source status
+      ansible.builtin.debug:
+        var: ntp_sources.stdout_lines
+      when: not ansible_check_mode
+
+  handlers:
+    - name: Restart Chrony
+      ansible.builtin.service:
+        name: chrony
+        state: restarted
