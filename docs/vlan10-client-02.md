@@ -121,3 +121,4 @@ sudo tcpdump -ni any 'icmp or port 53 or port 80 or port 443 or port 8000'
 - [x] Optional file-transfer traffic
 - [x] Optional SSH traffic
 - [x] Optional controlled traffic bursts
+- [x] Management server set as NTP
