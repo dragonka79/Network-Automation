@@ -3,7 +3,7 @@
 # Start all VMs one by one listed in VMS list
 # /root/start-vms.sh
 
-VMS=(100 101 103 104 105 106)
+VMS=(105 106 101 103 104 )
 
 TIMEOUT=300
 INTERVAL=5
