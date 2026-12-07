@@ -1,97 +1,97 @@
-### AI-Assisted Network Lab - Ubuntu Application Server
+#### AI-Assisted Network Lab - Ubuntu Application Server
 
-#### Purpose
+##### Purpose
 
-Application server for VLAN 20.
-Provides internal services used by VLAN 10 clients to generate predictable application traffic for:
-- network monitoring
-- telemetry
-- troubleshooting
-- application health monitoring
-- AI-assisted diagnostics
+Application server for VLAN 20. Provides predictable internal HTTP and API traffic for VLAN 10 clients, supporting network monitoring, telemetry, troubleshooting, and future AI-assisted diagnostics.
 
-The server currently hosts Nginx and a small FastAPI application. It provides a baseline for future service-dependency and failure simulations.
+##### Network
 
-#### Network
+- Hostname: `ubuntu-server`
+- OS: Ubuntu Server 26.04.1 LTS
+- VLAN 20 interface: `ens19`, `10.0.20.50/24`
+- Default gateway: `10.0.20.1` via `ens19`
+- Secondary/home interface: `ens18`, `192.168.0.170/24`
+- Internal DNS: `10.0.30.50` on `ens19`
+- DNS search domain: `lab.local`
+- NTP: `ubuntu-mgmt.lab.local` (`10.0.30.50`), synchronized through Chrony
+- No DNS server configured on `ens18`
 
-Hostname: ubuntu-server  
-Operating system: Ubuntu Server 26.04.1 LTS  
-VLAN: 20  
-Lab IP: 10.0.20.50/24  
-Lab interface: ens19  
-Gateway: 10.0.20.1  
-Secondary/home-network IP: 192.168.0.170/24 (ens18)  
-Internal DNS: 10.0.30.50 (ens19)  
-DNS search domain: lab.local  
-NTP server: ubuntu-mgmt.lab.local (10.0.30.50)  
+##### Application services
 
-The IPv4 default route uses ens19. No DNS server is configured on ens18.
+**Nginx**
+- Version verified: `1.28.3 (Ubuntu)`
+- Enabled and running as `nginx.service`, TCP port `80` (IPv4 and IPv6)
+- Default site: `/etc/nginx/sites-available/default`, enabled through `/etc/nginx/sites-enabled/default`
+- Document root: `/var/www/html`; serves static content using `try_files`
+- No reverse proxy configured in the examined default site
+- Access logs: `/var/log/nginx/access.log`; errors: `/var/log/nginx/error.log`
+- Local access-log rotation and compression observed
 
-#### Application services
+**FastAPI / Uvicorn**
+- Application: `/opt/lab-api/main.py`
+- Python virtual environment: `/opt/lab-api/venv/`
+- systemd unit: `/etc/systemd/system/lab-api.service`
+- Startup: `/opt/lab-api/venv/bin/uvicorn main:app --host 0.0.0.0 --port 8000`
+- Service: `lab-api.service`, active; `Restart=on-failure`, `RestartSec=5`
+- Currently runs as `root` (no `User=` setting in the unit)
+- `GET /api/health`: returns `{"status":"healthy"}`
+- `GET /api/status`: returns status, hostname, and UTC timestamp
+- HTTP access events are logged to the systemd journal and local `/var/log/syslog` as `uvicorn` messages
+- Health endpoint confirms HTTP application responsiveness, not downstream dependency health
 
-- Nginx: installed and serving HTTP requests from VLAN 10 clients.
-- FastAPI: running a basic application with a health endpoint used by the clients.
+**Other listening services**
+- `iperf3` observed listening on TCP/5201; configuration audit pending
+- SSH on TCP/22
 
-VLAN 20 server:  
-`10.0.20.50`  
-Nginx endpoint:  
-[http://10.0.20.50](http://10.0.20.50)  
-FastAPI health endpoint:  
-[http://10.0.20.50:8000/api/health](http://10.0.20.50:8000/api/health)
+##### DNS and time synchronization
 
-Application installation paths, service units, dependencies, and additional endpoints are pending a dedicated audit.
+- Netplan: `/etc/netplan/00-installer-config.yaml`
+- Ansible Netplan template: `ansible/templates/linux/netplan-ubuntu-server-config.yaml.j2`
+- Ansible DNS playbook: `ansible/playbooks/linux/configure_dns.yml`
+- Chrony source: `/etc/chrony/sources.d/lab-ntp.sources`
+- Source entry: `server 10.0.30.50 iburst`
+- Ansible Chrony template: `ansible/templates/linux/chrony-client.conf.j2`
+- Ansible NTP playbook: `ansible/playbooks/linux/configure_ntp.yml`
+- Original Ubuntu NTP pool source preserved with `.disabled` suffix
+- Internal and external DNS queries tested; Chrony selected the internal NTP source (`^*`)
 
-#### DNS and time synchronization
+##### Centralized logging
 
-Netplan configuration:  
-`/etc/netplan/00-installer-config.yaml`  
-Ansible Netplan template:  
-`ansible/templates/linux/netplan-ubuntu-server-config.yaml.j2`  
-Ansible DNS playbook:  
-`ansible/playbooks/linux/configure_dns.yml`  
+- Central receiver: `ubuntu-mgmt`, `10.0.30.50`, UDP/514
+- Local rsyslog config: `/etc/rsyslog.d/50-lab-server-forwarding.conf`
+- Ansible template: `ansible/templates/linux/50-lab-server-forwarding.conf.j2`
+- Ansible playbook: `ansible/playbooks/linux/configure-server-rsyslog.yml`
+- Selective forwarding: `nginx-access`, `nginx-error`, and `uvicorn`
+- Nginx files monitored using rsyslog `imfile`; Uvicorn messages forwarded from existing local syslog flow
+- Central destination: `/var/log/network/ubuntu-server.log`
+- Verified central entries for Nginx access and Uvicorn requests from both VLAN 10 clients, including a file download
+- Nginx error forwarding configured, but no error event observed during verification
+- Central logrotate policy: `/etc/logrotate.d/network`, matching `/var/log/network/*.log`
+- Policy: daily, 7 rotations, compression with `delaycompress`, dated archives under `/var/log/network/archive`
+- `logrotate -d` confirmed `ubuntu-server.log` is covered; actual archive creation for this file was not independently checked
 
-Chrony service:  
-`chrony.service`  
-Lab NTP source file:  
-`/etc/chrony/sources.d/lab-ntp.sources`  
-NTP source entry:  
-`server 10.0.30.50 iburst`  
-Ansible Chrony template:  
-`ansible/templates/linux/chrony-client.conf.j2`  
-Ansible NTP playbook:  
-`ansible/playbooks/linux/configure_ntp.yml`  
+##### Ansible management
 
-The original Ubuntu public NTP source file was preserved as `ubuntu-ntp-pools.sources.disabled`. Chrony now selects the management server (`^*`).
+- Inventory group: `vlan20_servers`
+- Inventory host: `ubuntu-server`
+- Ansible SSH and sudo escalation verified for lab user `zolcs`
+- Existing global become-password setting is overridden during passwordless-sudo runs with `-e ansible_become_password=`
+- DNS, NTP, and rsyslog forwarding deployed using Ansible
+- Prefer `--check --diff`, validation, and handlers for future changes
 
-#### Ansible management
+##### Useful commands
 
-Inventory group: `vlan20_servers`  
-Inventory host: `ubuntu-server`  
-
-- Ansible SSH connectivity verified.
-- Privilege escalation through passwordless sudo verified for the lab account `zolcs`.
-- Netplan DNS settings deployed and activated through Ansible.
-- Chrony configuration deployed and service restarted through Ansible.
-- The current inventory inherits a become password; the tested commands override it with `-e ansible_become_password=` where passwordless sudo is configured.
-
-#### Useful commands
-
-Check network addresses and routing:
+Network and DNS:
 
 ```bash
 ip -br addr
 ip route
-```
-
-Check DNS configuration and resolution:
-
-```bash
 resolvectl status
 resolvectl query ubuntu-mgmt.lab.local
 resolvectl query google.com
 ```
 
-Check time synchronization:
+Time synchronization:
 
 ```bash
 timedatectl status
@@ -100,53 +100,64 @@ chronyc sources -v
 chronyc tracking
 ```
 
-Check application endpoints:
-
-```bash
-curl -I http://10.0.20.50
-curl http://10.0.20.50:8000/api/health
-```
-
-Inspect Nginx (service configuration to be audited):
+Application checks:
 
 ```bash
 systemctl status nginx
 sudo nginx -t
+systemctl status lab-api.service
+systemctl cat lab-api.service
+curl -I http://10.0.20.50
+curl http://10.0.20.50:8000/api/health
+curl http://10.0.20.50:8000/api/status
+sudo ss -tlnp
 ```
 
-Check Ansible connectivity from the automation VM (run in the Ansible project directory):
+Logging:
+
+```bash
+sudo tail -n 20 /var/log/nginx/access.log
+sudo tail -n 20 /var/log/nginx/error.log
+sudo journalctl -u lab-api.service -n 30 --no-pager
+sudo rsyslogd -N1
+# On ubuntu-mgmt:
+sudo tail -n 20 /var/log/network/ubuntu-server.log
+sudo logrotate -d /etc/logrotate.d/network
+```
+
+Ansible (run from the project `ansible/` directory):
 
 ```bash
 ansible vlan20_servers -m ansible.builtin.ping
 ansible ubuntu-server -b -m ansible.builtin.command -a 'whoami' -e ansible_become_password=
+ansible-playbook playbooks/linux/configure-server-rsyslog.yml -e ansible_become_password= --check --diff
 ```
 
-Preview NTP configuration changes:
+##### Status
 
-```bash
-ansible-playbook playbooks/linux/configure_ntp.yml \
-  -e ansible_become_password= --check --diff
-```
-
-#### Status
-
+**Completed / verified**
 - [x] VLAN 20 IP addressing and default route verified
 - [x] Connectivity to VLAN 30 management server verified
-- [x] Internal DNS configured and internal/external resolution tested
-- [x] Chrony configured to use management NTP server
-- [x] NTP synchronization confirmed (`^*`)
+- [x] Internal DNS configured; internal and external resolution tested
+- [x] Chrony configured to use management NTP server; synchronization confirmed (`^*`)
 - [x] Ansible SSH and sudo access verified
-- [x] Nginx and FastAPI basic endpoints used by VLAN 10 clients
-- [x] Detailed Nginx configuration audit
-- [x] Detailed FastAPI configuration and service audit
-- [x] Centralized application-server log forwarding + logrotation
-- [x] Nginx access logging and log rotation verified
-- [x] FastAPI/Uvicorn systemd service and application logging verified
-- [ ] Docker Engine / Docker Compose deployment (not confirmed installed)
+- [x] Nginx static HTTP service and FastAPI endpoints used by VLAN 10 clients
+- [x] Nginx configuration, syntax, listening ports, and access logs audited
+- [x] FastAPI source, virtual environment, systemd unit, and journal logging audited
+- [x] Selective central forwarding of Nginx access and Uvicorn logs verified
+- [x] Nginx local access-log rotation observed
+- [x] Central logrotate policy verified to include `ubuntu-server.log`
+
+**Planned / pending**
+- [ ] Verify Nginx error-log forwarding with a controlled test
+- [ ] Verify actual central archive creation during log rotation
+- [ ] Run FastAPI under a dedicated non-root service account
+- [ ] Automate FastAPI application and systemd service deployment with Ansible
+- [ ] Implement structured application logging for future telemetry analysis
+- [ ] Evaluate Nginx reverse proxy for FastAPI
+- [ ] Audit and document iperf3 service configuration
+- [ ] Docker Engine / Docker Compose deployment (installation not confirmed)
 - [ ] Application integration with planned VLAN 21 PostgreSQL server
 - [ ] Monitoring and telemetry integration
-- [ ] Run FastAPI under a dedicated non-root service account
-- [ ] Automate FastAPI deployment and systemd service management with Ansible
-- [ ] Implement structured application logging for future telemetry analysis
-- [ ] Evaluate Nginx as a reverse proxy for FastAPI
-- [ ] Audit and document iperf3 service configuration
+
+> Status reflects verified lab work through 7 December 2026. Planned items are not marked complete.
