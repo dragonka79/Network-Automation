@@ -56,6 +56,9 @@ Before the change: **132 lines in a minute**, dominated by repeated cgroup-path 
 
 On the **Proxmox host**, the QEMU process for VM 100 was monitored using `/proc/$pid/io` across approximately 60 seconds:
 
+pid=$(cat /var/run/qemu-server/100.pid)
+cat /proc/$pid/io
+
 | Measurement | Before change | After change |
 |---|---:|---:|
 | `write_bytes` delta over 60 s | 7,065,600 bytes | 4,390,912 bytes |
@@ -63,6 +66,18 @@ On the **Proxmox host**, the QEMU process for VM 100 was monitored using `/proc/
 | Relative reduction | | ~37.9% |
 
 These are separate short sampling windows; the difference is consistent with reduced background activity but cannot be attributed entirely to the service without controlled repeated measurements. The SSD was already healthy (SMART Percentage Used: 0%).
+
+Also the io activity was also checked on **Proxmox host** for the NVMe EVE-NG resides on, approx. 47% reduction in background write throughput:
+
+iostat -dx 5 nvme0n1:
+
+| Metric | Before | After |
+|---|---|
+| Write operations | ~18–20/s | ~7–9/s |
+| Write throughput | ~100–115 KiB/s | ~55–57 KiB/s |
+| Average write size | ~5–6 KiB | ~6–7 KiB |
+| Disk utilization | ~0.8–1% | ~0.7–1% |
+
 
 ## Operational impact
 
