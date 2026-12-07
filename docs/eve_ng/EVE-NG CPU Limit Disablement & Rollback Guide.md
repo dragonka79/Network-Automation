@@ -71,9 +71,9 @@ Also the io activity was also checked on **Proxmox host** for the NVMe EVE-NG re
 
 iostat -dx 5 nvme0n1:
 
-| Metric | Before | After |
-|---|---|
-| Write operations | ~18–20/s | ~7–9/s |
+| Metric | Before change | After change |
+|---|---|---|
+| Write operations  | ~18–20/s | ~7–9/s |
 | Write throughput | ~100–115 KiB/s | ~55–57 KiB/s |
 | Average write size | ~5–6 KiB | ~6–7 KiB |
 | Disk utilization | ~0.8–1% | ~0.7–1% |
