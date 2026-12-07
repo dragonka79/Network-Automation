@@ -1,0 +1,33 @@
+# Managed by Ansible: selective VLAN 20 application log forwarding.
+# Existing local syslog handling is preserved.
+module(load="imfile")
+
+input(type="imfile"
+      File="/var/log/nginx/access.log"
+      Tag="nginx-access:"
+      Facility="local6"
+      Severity="info"
+      PersistStateInterval="100"
+      freshStartTail="on")
+
+input(type="imfile"
+      File="/var/log/nginx/error.log"
+      Tag="nginx-error:"
+      Facility="local6"
+      Severity="error"
+      PersistStateInterval="100"
+      freshStartTail="on")
+
+# Uvicorn messages already reach local rsyslog; do not read /var/log/syslog
+# again with imfile, which would duplicate them.
+if ($programname == "nginx-access" or
+    $programname == "nginx-error" or
+    $programname == "uvicorn") then {
+    action(type="omfwd"
+           target="{{ lab_syslog_server }}"
+           port="514"
+           protocol="udp"
+           action.resumeRetryCount="-1"
+           queue.type="linkedList"
+           queue.size="1000")
+}

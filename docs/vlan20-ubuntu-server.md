@@ -137,10 +137,16 @@ ansible-playbook playbooks/linux/configure_ntp.yml \
 - [x] NTP synchronization confirmed (`^*`)
 - [x] Ansible SSH and sudo access verified
 - [x] Nginx and FastAPI basic endpoints used by VLAN 10 clients
-- [ ] Detailed Nginx configuration audit
-- [ ] Detailed FastAPI configuration and service audit
-- [ ] Centralized application-server log forwarding
+- [x] Detailed Nginx configuration audit
+- [x] Detailed FastAPI configuration and service audit
+- [x] Centralized application-server log forwarding + logrotation
+- [x] Nginx access logging and log rotation verified
+- [x] FastAPI/Uvicorn systemd service and application logging verified
 - [ ] Docker Engine / Docker Compose deployment (not confirmed installed)
 - [ ] Application integration with planned VLAN 21 PostgreSQL server
 - [ ] Monitoring and telemetry integration
-
+- [ ] Run FastAPI under a dedicated non-root service account
+- [ ] Automate FastAPI deployment and systemd service management with Ansible
+- [ ] Implement structured application logging for future telemetry analysis
+- [ ] Evaluate Nginx as a reverse proxy for FastAPI
+- [ ] Audit and document iperf3 service configuration
