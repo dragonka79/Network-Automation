@@ -1,0 +1,43 @@
+---
+- name: Configure selective VLAN 20 application log forwarding
+  hosts: vlan20_servers
+  become: true
+  gather_facts: false
+
+  vars:
+    lab_syslog_server: 10.0.30.50
+    server_rsyslog_config: /etc/rsyslog.d/50-lab-server-forwarding.conf
+
+  tasks:
+    - name: Deploy Nginx and Uvicorn forwarding configuration
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../../templates/linux/50-lab-server-forwarding.conf.j2"
+        dest: "{{ server_rsyslog_config }}"
+        owner: root
+        group: root
+        mode: '0644'
+        backup: true
+      notify: Restart rsyslog
+
+    - name: Validate rsyslog configuration before restarting
+      ansible.builtin.command:
+        cmd: rsyslogd -N1
+      changed_when: false
+      when: not ansible_check_mode
+
+    - name: Activate validated rsyslog configuration
+      ansible.builtin.meta: flush_handlers
+      when: not ansible_check_mode
+
+    - name: Check rsyslog service is running
+      ansible.builtin.command:
+        cmd: systemctl is-active rsyslog
+      changed_when: false
+      when: not ansible_check_mode
+
+  handlers:
+    - name: Restart rsyslog
+      ansible.builtin.service:
+        name: rsyslog
+        state: restarted
+      when: not ansible_check_mode
