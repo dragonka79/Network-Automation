@@ -1,0 +1,90 @@
+---
+
+# What it does:
+# Reads main.py from ansible/applications/lab-api/.
+# Validates Python syntax before deployment.
+# Backs up the existing application file.
+# Deploys the code to /opt/lab-api/main.py.
+# Sets ownership to root:root and permissions to 0644.
+# Restarts FastAPI only when the deployed file changes.
+# Verifies /api/health and /api/status.
+
+- name: Deploy FastAPI application code to VLAN 20
+  hosts: vlan20_servers
+  become: true
+  gather_facts: false
+
+  vars:
+    fastapi_source: "{{ playbook_dir }}/../../applications/lab-api/main.py"
+    fastapi_destination: /opt/lab-api/main.py
+
+  tasks:
+    - name: Validate source Python syntax on the automation VM
+      ansible.builtin.command:
+        argv:
+          - "{{ ansible_playbook_python }}"
+          - -c
+          - "import ast, pathlib, sys; ast.parse(pathlib.Path(sys.argv[1]).read_text())"
+          - "{{ fastapi_source }}"
+      delegate_to: localhost
+      become: false
+      changed_when: false
+      check_mode: false
+
+    - name: Deploy FastAPI source with backup
+      ansible.builtin.copy:
+        src: "{{ fastapi_source }}"
+        dest: "{{ fastapi_destination }}"
+        owner: root
+        group: root
+        mode: '0644'
+        backup: true
+        validate: /usr/bin/python3 -m py_compile %s
+      notify: Restart FastAPI
+
+    - name: Apply application changes before health checks
+      ansible.builtin.meta: flush_handlers
+      when: not ansible_check_mode
+
+    - name: Verify FastAPI health endpoint
+      ansible.builtin.uri:
+        url: http://127.0.0.1:8000/api/health
+        return_content: true
+        status_code: 200
+      register: fastapi_health
+      retries: 5
+      delay: 2
+      until: fastapi_health.status == 200
+      when: not ansible_check_mode
+
+    - name: Verify health response and status endpoint
+      ansible.builtin.assert:
+        that:
+          - fastapi_health.json.status == 'healthy'
+      when: not ansible_check_mode
+
+    - name: Verify FastAPI status endpoint
+      ansible.builtin.uri:
+        url: http://127.0.0.1:8000/api/status
+        return_content: true
+        status_code: 200
+      register: fastapi_status
+      retries: 5
+      delay: 2
+      until: fastapi_status.status == 200
+      when: not ansible_check_mode
+
+    - name: Verify status response
+      ansible.builtin.assert:
+        that:
+          - fastapi_status.json.status == 'running'
+          - fastapi_status.json.hostname is defined
+          - fastapi_status.json.timestamp is defined
+      when: not ansible_check_mode
+
+  handlers:
+    - name: Restart FastAPI
+      ansible.builtin.systemd_service:
+        name: lab-api.service
+        state: restarted
+      when: not ansible_check_mode

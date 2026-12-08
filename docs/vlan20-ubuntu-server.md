@@ -43,6 +43,17 @@ Application server for VLAN 20. Provides predictable internal HTTP and API traff
 - `iperf3` observed listening on TCP/5201; configuration audit pending
 - SSH on TCP/22
 
+##### Current FastAPI Architecture
+
+| Component | Location |
+|---|---|
+| Application source | `ansible/applications/lab-api/main.py` |
+| Deployment playbook | `ansible/playbooks/linux/deploy-fastapi.yml` |
+| systemd template | `ansible/templates/linux/lab-api.service.j2` |
+| Running application | `/opt/lab-api/main.py` |
+| Runtime account | `lab-api` |
+| Runtime environment | `/opt/lab-api/venv` |
+
 ##### DNS and time synchronization
 
 - Netplan: `/etc/netplan/00-installer-config.yaml`
@@ -148,11 +159,11 @@ ansible-playbook playbooks/linux/configure-server-rsyslog.yml -e ansible_become_
 - [x] Nginx local access-log rotation observed
 - [x] Central logrotate policy verified to include `ubuntu-server.log`
 - [x] Run FastAPI under a dedicated non-root lab-api service account
+- [x] Automate FastAPI application and systemd service deployment with Ansible
 
 **Planned / pending**
 - [ ] Verify Nginx error-log forwarding with a controlled test
 - [ ] Verify actual central archive creation during log rotation
-- [ ] Automate FastAPI application and systemd service deployment with Ansible
 - [ ] Implement structured application logging for future telemetry analysis
 - [ ] Evaluate Nginx reverse proxy for FastAPI
 - [ ] Audit and document iperf3 service configuration
