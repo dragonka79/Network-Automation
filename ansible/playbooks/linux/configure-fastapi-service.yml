@@ -1,0 +1,96 @@
+---
+
+# What the playbook does:
+# Creates the lab-api system account without interactive login access.
+# Backs up and updates the existing systemd service definition.
+# Configures FastAPI to run as lab-api instead of root.
+# Validates the systemd configuration.
+# Reloads systemd and restarts FastAPI when necessary.
+# Verifies the service is active, runs under the correct account, and responds to /api/health.
+# The existing application files, IP address, and TCP port 8000 remain unchanged.
+
+- name: Run VLAN 20 FastAPI as an unprivileged service account
+  hosts: vlan20_servers
+  become: true
+  gather_facts: false
+
+  vars:
+    fastapi_unit_path: /etc/systemd/system/lab-api.service
+
+  tasks:
+    - name: Create dedicated FastAPI system account
+      ansible.builtin.user:
+        name: lab-api
+        system: true
+        shell: /usr/sbin/nologin
+        create_home: false
+        state: present
+
+    - name: Deploy FastAPI systemd unit with a backup
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../../templates/linux/lab-api.service.j2"
+        dest: "{{ fastapi_unit_path }}"
+        owner: root
+        group: root
+        mode: '0644'
+        backup: true
+      register: fastapi_unit
+      notify: Restart FastAPI
+
+    - name: Validate systemd unit file
+      ansible.builtin.command:
+        cmd: systemd-analyze verify /etc/systemd/system/lab-api.service
+      changed_when: false
+      when: not ansible_check_mode
+
+    - name: Reload systemd unit definitions if the unit changed
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+      when:
+        - not ansible_check_mode
+        - fastapi_unit.changed
+
+    - name: Apply validated service change
+      ansible.builtin.meta: flush_handlers
+      when: not ansible_check_mode
+
+    - name: Confirm service is active
+      ansible.builtin.command:
+        cmd: systemctl is-active lab-api.service
+      register: fastapi_active
+      changed_when: false
+      failed_when: fastapi_active.stdout != 'active'
+      when: not ansible_check_mode
+
+    - name: Confirm systemd service runs as lab-api
+      ansible.builtin.command:
+        cmd: systemctl show lab-api.service -p User --value
+      register: fastapi_user
+      changed_when: false
+      failed_when: fastapi_user.stdout != 'lab-api'
+      when: not ansible_check_mode
+
+    - name: Check FastAPI health endpoint
+      ansible.builtin.uri:
+        url: http://127.0.0.1:8000/api/health
+        method: GET
+        status_code: 200
+        return_content: true
+      register: fastapi_health
+      retries: 5
+      delay: 2
+      until: fastapi_health.status == 200
+      when: not ansible_check_mode
+
+    - name: Confirm expected health response
+      ansible.builtin.assert:
+        that:
+          - fastapi_health.json.status == 'healthy'
+      when: not ansible_check_mode
+
+  handlers:
+    - name: Restart FastAPI
+      ansible.builtin.systemd_service:
+        name: lab-api.service
+        state: restarted
+      when: not ansible_check_mode
