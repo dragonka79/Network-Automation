@@ -160,15 +160,19 @@ ansible-playbook playbooks/linux/configure-server-rsyslog.yml -e ansible_become_
 - [x] Central logrotate policy verified to include `ubuntu-server.log`
 - [x] Run FastAPI under a dedicated non-root lab-api service account
 - [x] Automate FastAPI application and systemd service deployment with Ansible
+- [x] Implement structured JSON logging for FastAPI HTTP requests
+- [x] Eliminate duplicate Uvicorn HTTP access logging
+- [x] Verify JSON log forwarding to central syslog server
+- [x] Verify central log archive creation
+- [x] Verify actual central archive creation during log rotation
+- [x] Implement structured application logging for future telemetry analysis
 
 **Planned / pending**
 - [ ] Verify Nginx error-log forwarding with a controlled test
-- [ ] Verify actual central archive creation during log rotation
-- [ ] Implement structured application logging for future telemetry analysis
 - [ ] Evaluate Nginx reverse proxy for FastAPI
 - [ ] Audit and document iperf3 service configuration
 - [ ] Docker Engine / Docker Compose deployment (installation not confirmed)
 - [ ] Application integration with planned VLAN 21 PostgreSQL server
 - [ ] Monitoring and telemetry integration
 
-> Status reflects verified lab work through 8 December 2026. Planned items are not marked complete.
+> Status reflects verified lab work through 10 December 2026. Planned items are not marked complete.

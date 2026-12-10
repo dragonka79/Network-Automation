@@ -1,21 +1,61 @@
-from datetime import datetime, timezone
-from fastapi import FastAPI
+import json
+import logging
 import socket
+import sys
+import time
+from datetime import datetime, timezone
+
+from fastapi import FastAPI, Request
+
+
+class JsonFormatter(logging.Formatter):
+    def format(self, record: logging.LogRecord) -> str:
+        return json.dumps(record.msg, ensure_ascii=False, separators=(",", ":"))
+
+
+logger = logging.getLogger("lab_api")
+logger.setLevel(logging.INFO)
+logger.propagate = False
+if not logger.handlers:
+    handler = logging.StreamHandler(sys.stdout)
+    handler.setFormatter(JsonFormatter())
+    logger.addHandler(handler)
 
 app = FastAPI(title="AI Network Lab API")
 
+
+@app.middleware("http")
+async def log_http_request(request: Request, call_next):
+    start = time.perf_counter()
+    status_code = 500
+    try:
+        response = await call_next(request)
+        status_code = response.status_code
+        return response
+    finally:
+        duration_ms = round((time.perf_counter() - start) * 1000, 2)
+        logger.info({
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "level": "INFO" if status_code < 500 else "ERROR",
+            "service": "lab-api",
+            "event": "http_request",
+            "client_ip": request.client.host if request.client else None,
+            "method": request.method,
+            "path": request.url.path,
+            "status_code": status_code,
+            "duration_ms": duration_ms,
+        })
+
+
 @app.get("/api/health")
 def health():
-    return {
-        "status": "healthy"
-    }
+    return {"status": "healthy"}
+
 
 @app.get("/api/status")
 def status():
     return {
         "status": "running",
         "hostname": socket.gethostname(),
-        "timestamp": datetime.now(timezone.utc).isoformat()
+        "timestamp": datetime.now(timezone.utc).isoformat(),
     }
-
-
