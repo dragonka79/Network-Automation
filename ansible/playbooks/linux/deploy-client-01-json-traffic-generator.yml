@@ -1,0 +1,69 @@
+---
+
+## What this playbook does:
+#   Validates the Bash syntax.
+#   Verifies that jq is available.
+#   Backs up the existing traffic generator.
+#   Deploys the JSON-enabled script.
+#   Restarts lab-client-traffic.service if the script changes.
+#   Verifies that the service is active.
+
+#   The original script is preserved through Ansible's backup: true option.
+
+- name: Deploy Client-01 JSON traffic generator
+  hosts: client-01
+  become: true
+  gather_facts: false
+
+  vars:
+    generator_source: "{{ playbook_dir }}/../../../clients/client-01/client-01-traffic-generator-json.sh"
+    generator_destination: /opt/lab-client/traffic-generator.sh
+    generator_service: lab-client-traffic.service
+
+  tasks:
+    - name: Validate source Bash syntax on automation VM
+      ansible.builtin.command:
+        argv:
+          - bash
+          - -n
+          - "{{ generator_source }}"
+      delegate_to: localhost
+      become: false
+      check_mode: false
+      changed_when: false
+
+    - name: Verify jq is available on Client-01
+      ansible.builtin.command:
+        cmd: jq --version
+      check_mode: false
+      changed_when: false
+
+    - name: Deploy JSON traffic generator with backup
+      ansible.builtin.copy:
+        src: "{{ generator_source }}"
+        dest: "{{ generator_destination }}"
+        owner: root
+        group: root
+        mode: '0755'
+        backup: true
+        validate: /bin/bash -n %s
+      notify: Restart Client-01 traffic generator
+
+    - name: Apply changes before verification
+      ansible.builtin.meta: flush_handlers
+      when: not ansible_check_mode
+
+    - name: Confirm traffic generator service is active
+      ansible.builtin.command:
+        cmd: "systemctl is-active {{ generator_service }}"
+      register: generator_active
+      changed_when: false
+      failed_when: generator_active.stdout != 'active'
+      when: not ansible_check_mode
+
+  handlers:
+    - name: Restart Client-01 traffic generator
+      ansible.builtin.systemd_service:
+        name: "{{ generator_service }}"
+        state: restarted
+      when: not ansible_check_mode

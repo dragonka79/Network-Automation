@@ -166,6 +166,7 @@ ansible-playbook playbooks/linux/configure-server-rsyslog.yml -e ansible_become_
 - [x] Verify central log archive creation
 - [x] Verify actual central archive creation during log rotation
 - [x] Implement structured application logging for future telemetry analysis
+- [x] Implement structured JSON logging for traffic generator lab-client service
 
 **Planned / pending**
 - [ ] Verify Nginx error-log forwarding with a controlled test
