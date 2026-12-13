@@ -166,7 +166,9 @@ ansible-playbook playbooks/linux/configure-server-rsyslog.yml -e ansible_become_
 - [x] Verify central log archive creation
 - [x] Verify actual central archive creation during log rotation
 - [x] Implement structured application logging for future telemetry analysis
-- [x] Implement structured JSON logging for traffic generator lab-client service
+- [x] Implement common JSON event schema v1.0 across VLAN 10 clients and VLAN 20 FastAPI
+- [x] Aligning the FastAPI logger with our common JSON schema v1.0.
+- [x] Verify structured JSON forwarding to central syslog
 
 **Planned / pending**
 - [ ] Verify Nginx error-log forwarding with a controlled test

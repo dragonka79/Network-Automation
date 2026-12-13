@@ -34,15 +34,19 @@ async def log_http_request(request: Request, call_next):
         return response
     finally:
         duration_ms = round((time.perf_counter() - start) * 1000, 2)
+        success = status_code < 400
         logger.info({
+            "schema_version": "1.0",
             "timestamp": datetime.now(timezone.utc).isoformat(),
-            "level": "INFO" if status_code < 500 else "ERROR",
+            "level": "INFO" if success else "ERROR",
+            "hostname": socket.gethostname(),
             "service": "lab-api",
             "event": "http_request",
+            "status": "success" if success else "failed",
             "client_ip": request.client.host if request.client else None,
             "method": request.method,
             "path": request.url.path,
-            "status_code": status_code,
+            "http_status": status_code,
             "duration_ms": duration_ms,
         })
 
