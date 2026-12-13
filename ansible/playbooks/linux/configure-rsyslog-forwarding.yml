@@ -1,25 +1,30 @@
 ---
 - name: Configure lab-client rsyslog forwarding
-  hosts: client-02
+  hosts: vlan10_clients
   become: true
+  gather_facts: false
 
   tasks:
     - name: Deploy lab-client rsyslog forwarding configuration
       ansible.builtin.template:
-        src: ../../templates/50-lab-client-forwarding.conf.j2
+        src: "{{ playbook_dir }}/../../templates/linux/50-lab-client-forwarding.conf.j2"
         dest: /etc/rsyslog.d/50-lab-client-forwarding.conf
         owner: root
         group: root
         mode: "0644"
+        backup: true
       notify: Restart rsyslog
 
     - name: Validate rsyslog configuration
       ansible.builtin.command:
         cmd: rsyslogd -N1
       changed_when: false
+      when: not ansible_check_mode
 
   handlers:
     - name: Restart rsyslog
       ansible.builtin.service:
         name: rsyslog
         state: restarted
+      when: not ansible_check_mode
+

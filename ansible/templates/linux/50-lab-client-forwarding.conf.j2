@@ -1,6 +1,9 @@
 if $programname == 'lab-client' then {
-    action(type="omfwd"
-           target="ubuntu-mgmt.lab.local"
-           port="514"
-           protocol="udp")
+    action(
+        type="omfwd"
+        target="ubuntu-mgmt.lab.local"
+        port="514"
+        protocol="udp"
+        template="RSYSLOG_SyslogRFC5424Format"
+    )
 }
