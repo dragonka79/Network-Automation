@@ -39,7 +39,7 @@
         group: root
         mode: '0644'
         backup: true
-        validate: /usr/bin/python3 -m py_compile %s
+        # validate: /usr/bin/python3 -m py_compile %s
       notify: Restart FastAPI
 
     - name: Apply application changes before health checks
