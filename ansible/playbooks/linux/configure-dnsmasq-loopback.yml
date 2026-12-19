@@ -1,0 +1,27 @@
+---
+- name: Enable dnsmasq loopback listening
+  hosts: management_servers
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Add loopback address to dnsmasq
+      ansible.builtin.lineinfile:
+        path: /etc/dnsmasq.d/lab.conf
+        regexp: '^listen-address='
+        line: 'listen-address=10.0.30.50,127.0.0.1'
+        backup: true
+      notify: Restart dnsmasq
+
+    - name: Validate dnsmasq configuration
+      ansible.builtin.command:
+        cmd: dnsmasq --test
+      changed_when: false
+      when: not ansible_check_mode
+
+  handlers:
+    - name: Restart dnsmasq
+      ansible.builtin.systemd_service:
+        name: dnsmasq
+        state: restarted
+      when: not ansible_check_mode

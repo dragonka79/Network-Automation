@@ -170,12 +170,15 @@ ansible-playbook playbooks/linux/configure-server-rsyslog.yml -e ansible_become_
 - [x] Aligning the FastAPI logger with our common JSON schema v1.0.
 - [x] Verify structured JSON forwarding to central syslog
 - [x] Verify Nginx error-log forwarding with a controlled test
+- [x] Audit and document iperf3 service configuration
+- [x] Restrict iperf3 to VLAN 20 listening address using Ansible
+- [x] Integrate iperf3 performance measurements into centralized JSON telemetry
+- [x] Fix central rsyslog log rotation and file reopening
 
 **Planned / pending**
 - [ ] Evaluate Nginx reverse proxy for FastAPI
-- [ ] Audit and document iperf3 service configuration
 - [ ] Docker Engine / Docker Compose deployment (installation not confirmed)
 - [ ] Application integration with planned VLAN 21 PostgreSQL server
 - [ ] Monitoring and telemetry integration
 
-> Status reflects verified lab work through 10 December 2026. Planned items are not marked complete.
+> Status reflects verified lab work through 19 December 2026. Planned items are not marked complete.

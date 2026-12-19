@@ -1,0 +1,121 @@
+---
+# Reads ansible_host from the inventory.
+# Resolves ubuntu-server.lab.local using the automation VM's DNS resolver.
+# Checks that exactly one unique IPv4 address is returned.
+# Verifies that the resolved address belongs to an interface on ubuntu-server.
+# Deploys the systemd override.
+# Validates and restarts iperf3.
+# Verifies the listening address.
+
+- name: Bind iperf3 to the lab-facing DNS address
+  hosts: vlan20_servers
+  become: true
+  gather_facts: false
+
+  vars:
+    iperf3_override_dir: /etc/systemd/system/iperf3.service.d
+
+  tasks:
+    - name: Resolve inventory hostname to IPv4 on automation VM
+      ansible.builtin.command:
+        argv:
+          - getent
+          - ahostsv4
+          - "{{ ansible_host }}"
+      delegate_to: localhost
+      become: false
+      check_mode: false
+      changed_when: false
+      register: iperf3_dns
+
+    - name: Collect unique resolved IPv4 addresses
+      ansible.builtin.set_fact:
+        iperf3_resolved_addresses: "{{ iperf3_dns.stdout_lines | map('split') | map('first') | unique | list }}"
+
+    - name: Require exactly one IPv4 address
+      ansible.builtin.assert:
+        that:
+          - iperf3_resolved_addresses | length == 1
+        fail_msg: "DNS for {{ ansible_host }} must resolve to exactly one IPv4 address: {{ iperf3_resolved_addresses }}"
+
+    - name: Select resolved address
+      ansible.builtin.set_fact:
+        iperf3_bind_address: "{{ iperf3_resolved_addresses[0] }}"
+
+    - name: Read target IPv4 interface addresses
+      ansible.builtin.command:
+        argv: [ip, -o, -4, addr, show]
+      check_mode: false
+      changed_when: false
+      register: iperf3_interfaces
+
+    - name: Ensure resolved address is assigned to a local interface
+      ansible.builtin.assert:
+        that:
+          - "(iperf3_bind_address ~ '/') in iperf3_interfaces.stdout"
+        fail_msg: "{{ iperf3_bind_address }} is not assigned to {{ inventory_hostname }}"
+
+    - name: Ensure systemd override directory exists
+      ansible.builtin.file:
+        path: "{{ iperf3_override_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+
+    - name: Deploy iperf3 bind override
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../../templates/linux/iperf3-override.conf.j2"
+        dest: "{{ iperf3_override_dir }}/override.conf"
+        owner: root
+        group: root
+        mode: '0644'
+        backup: true
+      notify: Reload and restart iperf3
+
+    - name: Validate systemd unit with override
+      ansible.builtin.command:
+        cmd: systemd-analyze verify iperf3.service
+      changed_when: false
+      when: not ansible_check_mode
+
+    - name: Activate validated configuration
+      ansible.builtin.meta: flush_handlers
+      when: not ansible_check_mode
+
+    - name: Confirm iperf3 service is active
+      ansible.builtin.command:
+        cmd: systemctl is-active iperf3.service
+      changed_when: false
+      register: iperf3_active
+      failed_when: iperf3_active.stdout != 'active'
+      when: not ansible_check_mode
+
+    - name: Inspect iperf3 TCP listener
+      ansible.builtin.command:
+        argv:
+          - ss
+          - -H
+          - -ltn
+          - sport
+          - "="
+          - ":5201"
+      changed_when: false
+      register: iperf3_listener
+      when: not ansible_check_mode
+
+    - name: Verify binding is restricted to resolved lab address
+      ansible.builtin.assert:
+        that:
+          - "(iperf3_bind_address ~ ':5201') in iperf3_listener.stdout"
+          - "'0.0.0.0:5201' not in iperf3_listener.stdout"
+          - "'*:5201' not in iperf3_listener.stdout"
+      when: not ansible_check_mode
+
+  handlers:
+    - name: Reload and restart iperf3
+      ansible.builtin.systemd_service:
+        name: iperf3.service
+        daemon_reload: true
+        state: restarted
+      when: not ansible_check_mode

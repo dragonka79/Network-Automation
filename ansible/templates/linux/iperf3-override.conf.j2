@@ -1,0 +1,4 @@
+# Managed by Ansible: bind iperf3 to the lab-facing address.
+[Service]
+ExecStart=
+ExecStart=/usr/bin/iperf3 --server --interval 0 --bind {{ iperf3_bind_address }}

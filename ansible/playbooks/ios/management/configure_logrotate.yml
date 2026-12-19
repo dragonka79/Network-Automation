@@ -1,14 +1,14 @@
 ---
 - name: Configure log rotation for network syslog
-  hosts: ubuntu-mgmt
+  hosts: management_servers
   become: true
+  gather_facts: false
 
   tasks:
     - name: Ensure logrotate is installed
       ansible.builtin.apt:
         name: logrotate
         state: present
-        update_cache: true
 
     - name: Ensure network log directory exists
       ansible.builtin.file:
@@ -16,7 +16,7 @@
         state: directory
         owner: syslog
         group: adm
-        mode: '0755'
+        mode: '0750'
 
     - name: Ensure network log archive directory exists
       ansible.builtin.file:
@@ -24,14 +24,15 @@
         state: directory
         owner: syslog
         group: adm
-        mode: '0755'
+        mode: '0750'
 
-    - name: Configure network log rotation
+    - name: Configure network log rotation and rsyslog reopen
       ansible.builtin.copy:
         dest: /etc/logrotate.d/network
         owner: root
         group: root
         mode: '0644'
+        backup: true
         content: |
           /var/log/network/*.log {
               daily
@@ -44,5 +45,25 @@
               dateformat -%Y-%m-%d
               olddir /var/log/network/archive
               create 0640 syslog adm
+              sharedscripts
+              postrotate
+                  /bin/systemctl kill -s HUP rsyslog.service
+              endscript
           }
+      notify: Reopen rsyslog log files
 
+    - name: Validate logrotate policy without rotating logs
+      ansible.builtin.command:
+        cmd: logrotate -d /etc/logrotate.d/network
+      changed_when: false
+      when: not ansible_check_mode
+
+    - name: Reopen currently held archived files after validation
+      ansible.builtin.meta: flush_handlers
+      when: not ansible_check_mode
+
+  handlers:
+    - name: Reopen rsyslog log files
+      ansible.builtin.command:
+        cmd: /bin/systemctl kill -s HUP rsyslog.service
+      when: not ansible_check_mode
