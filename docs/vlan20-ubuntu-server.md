@@ -169,9 +169,9 @@ ansible-playbook playbooks/linux/configure-server-rsyslog.yml -e ansible_become_
 - [x] Implement common JSON event schema v1.0 across VLAN 10 clients and VLAN 20 FastAPI
 - [x] Aligning the FastAPI logger with our common JSON schema v1.0.
 - [x] Verify structured JSON forwarding to central syslog
+- [x] Verify Nginx error-log forwarding with a controlled test
 
 **Planned / pending**
-- [ ] Verify Nginx error-log forwarding with a controlled test
 - [ ] Evaluate Nginx reverse proxy for FastAPI
 - [ ] Audit and document iperf3 service configuration
 - [ ] Docker Engine / Docker Compose deployment (installation not confirmed)
