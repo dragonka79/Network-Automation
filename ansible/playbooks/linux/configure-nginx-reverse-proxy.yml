@@ -1,0 +1,89 @@
+---
+# Backs up and deploys the Nginx configuration.
+# Validates it using nginx -t.
+# Reloads Nginx only when the configuration changes.
+# Verifies the static homepage and download endpoint.
+# Tests /api/health and /api/status through Nginx.
+
+- name: Add Nginx reverse proxy for FastAPI on VLAN 20
+  hosts: vlan20_servers
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Deploy Nginx site with backup
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../../templates/linux/nginx-lab-server.conf.j2"
+        dest: /etc/nginx/sites-available/default
+        owner: root
+        group: root
+        mode: '0644'
+        backup: true
+      notify: Reload Nginx
+
+    - name: Validate complete Nginx configuration
+      ansible.builtin.command:
+        cmd: nginx -t
+      changed_when: false
+      when: not ansible_check_mode
+
+    - name: Apply validated Nginx configuration
+      ansible.builtin.meta: flush_handlers
+      when: not ansible_check_mode
+
+    - name: Verify static home page
+      ansible.builtin.uri:
+        url: http://127.0.0.1/
+        status_code: 200
+      changed_when: false
+      when: not ansible_check_mode
+
+    - name: Verify existing download endpoint
+      ansible.builtin.uri:
+        url: http://127.0.0.1/downloads/test-1mb.bin
+        method: HEAD
+        status_code: 200
+      changed_when: false
+      when: not ansible_check_mode
+
+    - name: Verify proxied FastAPI health endpoint
+      ansible.builtin.uri:
+        url: http://127.0.0.1/api/health
+        return_content: true
+        status_code: 200
+      register: api_health
+      retries: 3
+      delay: 2
+      until: api_health.status == 200
+      changed_when: false
+      when: not ansible_check_mode
+
+    - name: Verify health response content
+      ansible.builtin.assert:
+        that:
+          - api_health.json.status == 'healthy'
+      when: not ansible_check_mode
+
+    - name: Verify proxied FastAPI status endpoint
+      ansible.builtin.uri:
+        url: http://127.0.0.1/api/status
+        return_content: true
+        status_code: 200
+      register: api_status
+      changed_when: false
+      when: not ansible_check_mode
+
+    - name: Verify status response content
+      ansible.builtin.assert:
+        that:
+          - api_status.json.status == 'running'
+          - api_status.json.hostname is defined
+          - api_status.json.timestamp is defined
+      when: not ansible_check_mode
+
+  handlers:
+    - name: Reload Nginx
+      ansible.builtin.systemd_service:
+        name: nginx
+        state: reloaded
+      when: not ansible_check_mode
