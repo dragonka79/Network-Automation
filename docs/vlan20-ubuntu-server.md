@@ -174,11 +174,15 @@ ansible-playbook playbooks/linux/configure-server-rsyslog.yml -e ansible_become_
 - [x] Restrict iperf3 to VLAN 20 listening address using Ansible
 - [x] Integrate iperf3 performance measurements into centralized JSON telemetry
 - [x] Fix central rsyslog log rotation and file reopening
-
+- [x] Configure Nginx reverse proxy for FastAPI using Ansible
+- [x] Migrate VLAN 10 clients to access FastAPI through Nginx
+- [x] Restrict Uvicorn to 127.0.0.1:8000
+- [x] Verify direct FastAPI access is blocked
+  
 **Planned / pending**
-- [ ] Evaluate Nginx reverse proxy for FastAPI
+
 - [ ] Docker Engine / Docker Compose deployment (installation not confirmed)
 - [ ] Application integration with planned VLAN 21 PostgreSQL server
 - [ ] Monitoring and telemetry integration
 
-> Status reflects verified lab work through 19 December 2026. Planned items are not marked complete.
+> Status reflects verified lab work through 20 December 2026. Planned items are not marked complete.
