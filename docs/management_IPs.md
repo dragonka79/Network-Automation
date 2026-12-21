@@ -8,6 +8,7 @@ Management network: **VLAN 30 - `10.0.30.0/24`**
 |---|---|
 | `Access-1` | `10.0.30.11` |
 | `Access-2` | `10.0.30.12` |
+| `Access-3` | `10.0.30.13` |
 
 ## Distribution Layer
 
