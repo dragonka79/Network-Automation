@@ -1,0 +1,31 @@
+---
+- name: Manage dnsmasq host records
+  hosts: management_servers
+  become: true
+  gather_facts: false
+
+  vars_files:
+    - ../../vars/dns_hosts.yml
+
+  tasks:
+    - name: Add DNS host records
+      ansible.builtin.lineinfile:
+        path: /etc/dnsmasq/lab.hosts
+        line: "{{ item.ip }} {{ item.fqdn }} {{ item.hostname }}"
+        state: present
+        backup: true
+      loop: "{{ dns_hosts }}"
+      notify: Restart dnsmasq
+
+    - name: Validate dnsmasq configuration
+      ansible.builtin.command:
+        cmd: dnsmasq --test
+      changed_when: false
+      when: not ansible_check_mode
+
+  handlers:
+    - name: Restart dnsmasq
+      ansible.builtin.systemd_service:
+        name: dnsmasq
+        state: restarted
+      when: not ansible_check_mode
