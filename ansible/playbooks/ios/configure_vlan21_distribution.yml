@@ -1,0 +1,77 @@
+---
+- name: Configure VLAN 21 on distribution switches
+  hosts: distribution
+  gather_facts: false
+
+  vars:
+    vlan_id: 21
+    vlan_name: DATABASE
+    vlan_gateway: 10.0.21.1
+
+    distribution_settings:
+      dist-1:
+        svi_ip: 10.0.21.2
+        hsrp_priority: 100
+        stp_priority: 8192
+
+      dist-2:
+        svi_ip: 10.0.21.3
+        hsrp_priority: 110
+        stp_priority: 4096
+
+    switch_settings: "{{ distribution_settings[inventory_hostname] }}"
+
+    trunk_vlans: "10,20,21,30,200,210"
+
+  tasks:
+
+    - name: Create VLAN 21
+      cisco.ios.ios_vlans:
+        config:
+          - vlan_id: "{{ vlan_id }}"
+            name: "{{ vlan_name }}"
+        state: merged
+
+    - name: Configure VLAN 21 SVI
+      cisco.ios.ios_config:
+        parents: "interface Vlan{{ vlan_id }}"
+        lines:
+          - description Database
+          - "ip address {{ switch_settings.svi_ip }} 255.255.255.0"
+          - "standby {{ vlan_id }} ip {{ vlan_gateway }}"
+          - "standby {{ vlan_id }} priority {{ switch_settings.hsrp_priority }}"
+          - "standby {{ vlan_id }} preempt"
+          - ip ospf 1 area 0
+          - no shutdown
+
+    - name: Configure VLAN 21 spanning-tree priority
+      cisco.ios.ios_config:
+        lines:
+          - "spanning-tree vlan {{ vlan_id }} priority {{ switch_settings.stp_priority }}"
+
+    - name: Configure OSPF passive interface
+      cisco.ios.ios_config:
+        parents: router ospf 1
+        lines:
+          - "passive-interface Vlan{{ vlan_id }}"
+
+    - name: Extend VLAN 21 across distribution interconnect
+      cisco.ios.ios_config:
+        parents: "interface {{ item }}"
+        lines:
+          - "switchport trunk allowed vlan {{ trunk_vlans }}"
+      loop:
+        - Port-channel1
+        - GigabitEthernet0/2
+        - GigabitEthernet0/3
+
+    - name: Configure dist-2 uplink to access-3
+      cisco.ios.ios_config:
+        parents: interface GigabitEthernet1/3
+        lines:
+          - description Access-3_Gi0/1
+          - switchport trunk encapsulation dot1q
+          - switchport mode trunk
+          - switchport trunk allowed vlan 21
+          - no shutdown
+      when: inventory_hostname == 'dist-2'
