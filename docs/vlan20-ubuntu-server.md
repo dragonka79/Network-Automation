@@ -181,8 +181,7 @@ ansible-playbook playbooks/linux/configure-server-rsyslog.yml -e ansible_become_
   
 **Planned / pending**
 
-- [ ] Docker Engine / Docker Compose deployment (installation not confirmed)
 - [ ] Application integration with planned VLAN 21 PostgreSQL server
 - [ ] Monitoring and telemetry integration
 
-> Status reflects verified lab work through 20 December 2026. Planned items are not marked complete.
+> Status reflects verified lab work through 21 December 2026. Planned items are not marked complete.
