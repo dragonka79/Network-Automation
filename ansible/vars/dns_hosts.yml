@@ -1,5 +1,8 @@
----
 dns_hosts:
   - ip: "10.0.30.13"
     fqdn: "access-3.lab.local"
     hostname: "access-3"
+
+  - ip: "10.0.21.50"
+    fqdn: "ubuntu-db.lab.local"
+    hostname: "ubuntu-db"
