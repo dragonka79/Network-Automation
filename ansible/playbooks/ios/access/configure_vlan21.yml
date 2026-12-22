@@ -1,0 +1,32 @@
+---
+- name: Configure VLAN 21 on access-3
+  hosts: access-3
+  gather_facts: false
+
+  tasks:
+    - name: Create VLAN 21
+      cisco.ios.ios_vlans:
+        config:
+          - vlan_id: 21
+            name: DATABASE
+        state: merged
+
+    - name: Configure ubuntu-db access port
+      cisco.ios.ios_config:
+        parents: interface GigabitEthernet0/0
+        lines:
+          - description ubuntu-db_ens19
+          - switchport mode access
+          - switchport access vlan 21
+          - spanning-tree portfast
+          - no shutdown
+
+    - name: Configure dist-2 uplink trunk
+      cisco.ios.ios_config:
+        parents: interface GigabitEthernet0/1
+        lines:
+          - description dist-2_Gi1/3
+          - switchport trunk encapsulation dot1q
+          - switchport mode trunk
+          - switchport trunk allowed vlan 21
+          - no shutdown
