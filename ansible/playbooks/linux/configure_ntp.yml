@@ -1,6 +1,6 @@
 ---
 - name: Configure lab Chrony clients
-  hosts: vlan10_clients:vlan20_servers
+  hosts: vlan10_clients:vlan20_servers:vlan21_servers
   become: true
   gather_facts: false
   serial: 1
