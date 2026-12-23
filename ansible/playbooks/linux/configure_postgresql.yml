@@ -1,0 +1,62 @@
+---
+- name: Configure PostgreSQL network access
+  hosts: vlan21_servers
+  become: true
+  gather_facts: false
+
+  vars:
+    pg_version: 18
+    pg_config_dir: "/etc/postgresql/{{ pg_version }}/main"
+    pg_listen_addresses: "127.0.0.1,10.0.21.50"
+
+    pg_database: labdb
+    pg_app_user: lab_api
+    pg_app_host: 10.0.20.50/32
+
+  tasks:
+    - name: Configure PostgreSQL listening addresses
+      ansible.builtin.lineinfile:
+        path: "{{ pg_config_dir }}/postgresql.conf"
+        regexp: '^\s*#?\s*listen_addresses\s*='
+        line: "listen_addresses = '{{ pg_listen_addresses }}'"
+        backup: true
+      notify: Restart PostgreSQL
+
+    - name: Configure FastAPI client authentication
+      ansible.builtin.blockinfile:
+        path: "{{ pg_config_dir }}/pg_hba.conf"
+        marker: "# {mark} ANSIBLE MANAGED FASTAPI ACCESS"
+        block: |
+          host {{ pg_database }} {{ pg_app_user }} {{ pg_app_host }} scram-sha-256
+        backup: true
+      notify: Restart PostgreSQL
+
+    - name: Validate PostgreSQL configuration
+      ansible.builtin.command:
+        argv:
+          - runuser
+          - -u
+          - postgres
+          - --
+          - /usr/lib/postgresql/18/bin/postgres
+          - -D
+          - /var/lib/postgresql/18/main
+          - -C
+          - listen_addresses
+          - -c
+          - config_file=/etc/postgresql/18/main/postgresql.conf
+      changed_when: false
+      when: not ansible_check_mode
+
+    # - name: Activate initial PostgreSQL configuration
+    #   ansible.builtin.systemd_service:
+    #     name: postgresql@18-main
+    #     state: restarted
+    #   when: not ansible_check_mode
+
+  handlers:
+    - name: Restart PostgreSQL
+      ansible.builtin.systemd_service:
+        name: postgresql@18-main
+        state: restarted
+
