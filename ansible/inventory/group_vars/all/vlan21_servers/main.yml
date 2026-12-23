@@ -1,0 +1,5 @@
+---
+postgresql_version: 18
+postgresql_database: labdb
+postgresql_app_user: lab_api
+postgresql_app_host: 10.0.20.50
