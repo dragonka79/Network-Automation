@@ -5,9 +5,12 @@
   gather_facts: false
 
   tasks:
-    - name: Install PostgreSQL 18
+    - name: Install PostgreSQL 18 and dependencies
       ansible.builtin.apt:
-        name: postgresql-18
+        name:
+          - postgresql-18
+          - python3-psycopg2
+          - acl
         state: present
         update_cache: true
 

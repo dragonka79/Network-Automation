@@ -1,0 +1,50 @@
+---
+- name: Configure PostgreSQL application database and role
+  hosts: vlan21_servers
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Create application database role
+      community.postgresql.postgresql_user:
+        name: "{{ postgresql_app_user }}"
+        password: "{{ vault_postgresql_app_password }}"
+        encrypted: true
+        role_attr_flags: LOGIN,NOSUPERUSER,NOCREATEDB,NOCREATEROLE,NOREPLICATION
+        state: present
+        login_unix_socket: /var/run/postgresql
+      become_user: postgres
+      no_log: true
+
+    - name: Create application database
+      community.postgresql.postgresql_db:
+        name: "{{ postgresql_database }}"
+        owner: postgres
+        encoding: UTF8
+        state: present
+        login_unix_socket: /var/run/postgresql
+      become_user: postgres
+
+    - name: Grant application database connection
+      community.postgresql.postgresql_privs:
+        database: "{{ postgresql_database }}"
+        type: database
+        objs: "{{ postgresql_database }}"
+        roles: "{{ postgresql_app_user }}"
+        privs: CONNECT
+        state: present
+        login_unix_socket: /var/run/postgresql
+      become_user: postgres
+      when: not ansible_check_mode
+
+    - name: Revoke PUBLIC privileges on application database
+      community.postgresql.postgresql_privs:
+        database: "{{ postgresql_database }}"
+        type: database
+        objs: "{{ postgresql_database }}"
+        roles: PUBLIC
+        privs: ALL
+        state: absent
+        login_unix_socket: /var/run/postgresql
+      become_user: postgres
+
