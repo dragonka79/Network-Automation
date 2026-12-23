@@ -1,0 +1,19 @@
+---
+- name: Install PostgreSQL 18
+  hosts: vlan21_servers
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Install PostgreSQL 18
+      ansible.builtin.apt:
+        name: postgresql-18
+        state: present
+        update_cache: true
+
+    - name: Ensure PostgreSQL service is enabled and running
+      ansible.builtin.systemd_service:
+        name: postgresql
+        enabled: true
+        state: started
+      when: not ansible_check_mode
