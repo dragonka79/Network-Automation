@@ -32,9 +32,9 @@ The lab uses a realistic campus network and separate application, management, au
 
 ## Current / Planned VLAN and VM Structure
 
-- **VLAN 10 — Users**: Two Ubuntu Desktop VMs, generate different user traffic.
-- **VLAN 20 — Application Server**: Ubuntu Server VM running Nginx and FastAPI; containerized application stack planned.
-- **VLAN 21 — Database Server**: Ubuntu Server VM with PostgreSQL planned.
+- **VLAN 10 — Users**: Two Ubuntu Desktop VMs (`client-01`, `client-02`) generating simulated application and user traffic, with structured JSON event logging and central syslog forwarding.
+- **VLAN 20 — Application Server**: `ubuntu-server` (`10.0.20.50`) runs Nginx as a reverse proxy to FastAPI/Uvicorn bound to loopback under a dedicated non-root service account. Application deployment and logging are Ansible-managed. A dedicated Docker/Compose VM is a separate future project in VLAN 40.
+- **VLAN 21 — Database Server**: `ubuntu-db` (`10.0.21.50`) runs PostgreSQL 18 with application database `labdb` and least-privilege role `lab_api`. Access from VLAN 20 is authenticated and restricted by UFW and Cisco distribution-switch ACLs.
 - **VLAN 30 — OOB Management**: Ubuntu Server VM, act as the recovery and management network, providing DNS, NTP, DHCP, and central rsyslog services.
 - **VLAN 40 - Dedicated Docker VM**: Ubuntu Server VM for Docker Engine and Docker Compose experiments
 - **VLAN 200 — Automation**: Ubuntu Server VM running Python and Ansible; source of truth; Github integration
@@ -47,13 +47,26 @@ The lab uses a realistic campus network and separate application, management, au
 - Authenticate and connect to network devices from the automation VM.
 - Retrieve and decode device configurations and inventory information.
 - Use Python (VS Code) and Ansible to retrieve and deploy configurations.
-- Configure two Ubuntu clients in VLAN 10 with different simulated traffic profiles.
-- Run Nginx and FastAPI services on the VLAN 20 application server.
+- Configure two VLAN 10 clients with distinct simulated traffic profiles, including application requests and network/file-transfer tests; emit structured JSON events and forward selected logs to central rsyslog.
+- Run Nginx as a reverse proxy to a loopback-only FastAPI/Uvicorn service on VLAN 20; deploy application code and service configuration through Ansible, with a dedicated non-root account and centralized structured request logging.
 - Provide DNS, NTP, DHCP, and central rsyslog services from the management VM.
-- Forward structured syslog events from both VLAN 10 clients to the central syslog server.
-- Automate Ubuntu client configuration and script deployment using Ansible.
+- Forward structured events from both VLAN 10 clients and the VLAN 20 application to the central syslog server.
+- Automate Ubuntu client configuration, traffic-generator scripts, and application deployment using Ansible.
 - Save device configurations and operational data for analysis.
+- Deploy PostgreSQL 18 on VLAN 21; create `labdb` and `lab_api` with Ansible, store the application credential in Ansible Vault, and verify remote authentication from `ubuntu-server`.
+- Restrict PostgreSQL TCP/5432 to `10.0.20.50` using `ubuntu-db` UFW rules and outbound `VLAN21-POSTGRESQL` ACLs on `dist-1` and `dist-2`; verify authorized access, denied client access, and ACL counters.
+- Manage Cisco IOS ACLs with the idempotent `cisco.ios.ios_acls` resource module and save verified switch running configurations to startup-config with a reusable Ansible playbook.
 - Maintain automation scripts and lab documentation in GitHub.
+
+## VLAN 10/20/21 Implementation Status
+
+| Segment | Completed | Next work |
+|---|---|---|
+| VLAN 10 | Two client traffic generators; structured JSON event schema; centralized forwarding | Expand controlled failure scenarios and end-to-end database-backed API tests |
+| VLAN 20 | Nginx reverse proxy; non-root FastAPI service; Ansible deployment; request logging; PostgreSQL client connectivity and authentication verified | Add database-backed endpoints, connection configuration and secrets, schema-specific privileges, and failure handling |
+| VLAN 21 | PostgreSQL 18; `labdb`/`lab_api`; Vault-protected credentials; SCRAM authentication; `PUBLIC` database access revoked; UFW and dual-switch ACL protection tested | Backups and restore testing; PostgreSQL logging/monitoring; TLS review; infrastructure persistence checks |
+
+**VLAN 21 follow-up checks:** verify EVE-NG `eth5`/`pnet5` persistence after reboot, core OSPF learning, management Netplan configuration in Git/Ansible, and PostgreSQL playbook idempotency (including removal of any temporary forced restart task).
 
 ## Planned Development
 
@@ -82,9 +95,13 @@ Document experiments, automation workflows, failure scenarios, and results. Shar
 ```text
 Network-Automation/
 ├── ansible/                 # Ansible automation
-│   └── backups/ 
+    ├── applications
+    ├── backups
     ├── inventory
-    ├── playbooks          
+    ├── playbooks   
+    ├── roles
+    ├── templates   
+    └── vars     
 ├── configs/  
 ├── clients/ 
 ├── servers/ 
@@ -93,6 +110,7 @@ Network-Automation/
 ├── images/  
 ├── incidents/           # Incident documentation
 ├── pki/                 # PKI-related lab files
+├── Proxmox
 ├── .env                 # Local credentials (not committed)
 ├── .gitignore
 └── README.md
@@ -100,7 +118,7 @@ Network-Automation/
 
 ## Security and Operational Safety
 
-- Store credentials in a local `.env` file.
+- Keep local-only credentials in an uncommitted `.env` file where appropriate; use encrypted Ansible Vault variables for deployed secrets (including the PostgreSQL application password).
 - Never commit credentials, session cookies, private keys, or other secrets.
 - Use trusted certificates and enable SSL verification outside the lab.
 - Treat AI-generated diagnoses and configuration changes as proposals until validated.
@@ -108,7 +126,7 @@ Network-Automation/
 
 ## Project Status
 
-This is an active research and learning project. Basic authentication, inventory retrieval, configuration collection, Ansible playbook running to the devices are working. Broader telemetry integration, AI-assisted analysis, and controlled remediation are development goals.
+This is an active research and learning project. Device inventory and configuration automation, VLAN 10 traffic generation, VLAN 20 application services, and the VLAN 21 PostgreSQL security baseline are implemented and tested. Database-backed API features, backups, broader telemetry integration, AI-assisted analysis, and controlled remediation remain development goals.
 
 The long-term objective is to explore a network operations workflow in which **telemetry provides context, topology provides relationships, AI assists with reasoning, and automation executes validated actions**.
 
