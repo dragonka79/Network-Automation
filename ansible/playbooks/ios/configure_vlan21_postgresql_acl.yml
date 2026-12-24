@@ -1,0 +1,47 @@
+---
+- name: Configure VLAN 21 PostgreSQL network ACL
+  hosts: dist-1,dist-2
+  gather_facts: false
+  serial: 1
+
+  tasks:
+    - name: Configure PostgreSQL extended ACL
+      cisco.ios.ios_acls:
+        config:
+          - afi: ipv4
+            acls:
+              - name: VLAN21-POSTGRESQL
+                acl_type: extended
+                aces:
+                  - grant: permit
+                    protocol: tcp
+                    source:
+                      host: 10.0.20.50
+                    destination:
+                      host: 10.0.21.50
+                      port_protocol:
+                        eq: "5432"
+
+                  - grant: deny
+                    protocol: tcp
+                    source:
+                      any: true
+                    destination:
+                      host: 10.0.21.50
+                      port_protocol:
+                        eq: "5432"
+
+                  - grant: permit
+                    protocol: ip
+                    source:
+                      any: true
+                    destination:
+                      any: true
+        state: merged
+
+    - name: Apply ACL outbound on VLAN 21
+      cisco.ios.ios_config:
+        parents: interface Vlan21
+        lines:
+          - ip access-group VLAN21-POSTGRESQL out
+        match: line
