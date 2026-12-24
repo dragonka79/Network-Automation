@@ -139,9 +139,10 @@ ansible-playbook playbooks/linux/configure_postgresql_database.yml -e ansible_be
 - [x] `labdb` and `lab_api` created through Ansible with encrypted password
 - [x] `PUBLIC` database CONNECT/TEMPORARY privileges revoked; `lab_api` CONNECT retained
 - [x] Remote `lab_api` authentication and SQL query from VLAN 20 verified
+- [x] Enforce and verify least-privilege network/host firewall policy for TCP/5432 (allow `10.0.20.50` only; test denied sources)
 
 **Planned / pending**
-- [ ] Enforce and verify least-privilege network/host firewall policy for TCP/5432 (allow `10.0.20.50` only; test denied sources)
+
 - [ ] Confirm the EVE-NG `eth5` to `pnet5` connection persists after a controlled reboot
 - [ ] Confirm VLAN 21 OSPF prefix is learned by the core routers (local interface participation already verified)
 - [ ] Bring `ubuntu-mgmt` Netplan route modification into Git/Ansible to prevent drift
@@ -155,4 +156,4 @@ ansible-playbook playbooks/linux/configure_postgresql_database.yml -e ansible_be
 - [ ] Integrate future VLAN 210 monitoring/telemetry VM when deployed
 - [ ] Review TLS requirements for application-to-database connections
 
-Status reflects observed and reported work in this VLAN 21 configuration conversation through 23 December 2026. Pending items are not marked complete.
+Status reflects observed and reported work in this VLAN 21 configuration conversation through 24 December 2026. Pending items are not marked complete.

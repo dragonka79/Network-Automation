@@ -1,0 +1,9 @@
+---
+- name: Save Cisco IOS running configuration
+  hosts: ios_devices
+  gather_facts: false
+
+  tasks:
+    - name: Save running configuration if modified
+      cisco.ios.ios_config:
+        save_when: modified

@@ -1,0 +1,58 @@
+---
+- name: Configure PostgreSQL host firewall
+  hosts: ubuntu-db
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Ensure UFW is installed
+      ansible.builtin.apt:
+        name: ufw
+        state: present
+
+    - name: Allow workstation SSH access
+      community.general.ufw:
+        rule: allow
+        interface: ens18
+        direction: in
+        from_ip: 192.168.0.104
+        to_ip: 192.168.0.175
+        to_port: "22"
+        proto: tcp
+        comment: Workstation SSH
+
+    - name: Allow Ansible SSH access
+      community.general.ufw:
+        rule: allow
+        interface: ens19
+        direction: in
+        from_ip: 10.0.200.50
+        to_ip: 10.0.21.50
+        to_port: "22"
+        proto: tcp
+        comment: Ansible SSH
+
+    - name: Allow FastAPI PostgreSQL access
+      community.general.ufw:
+        rule: allow
+        interface: ens19
+        direction: in
+        from_ip: 10.0.20.50
+        to_ip: 10.0.21.50
+        to_port: "5432"
+        proto: tcp
+        comment: FastAPI PostgreSQL
+
+    - name: Deny incoming traffic by default
+      community.general.ufw:
+        direction: incoming
+        default: deny
+
+    - name: Allow outgoing traffic by default
+      community.general.ufw:
+        direction: outgoing
+        default: allow
+
+    - name: Enable UFW
+      community.general.ufw:
+        state: enabled
