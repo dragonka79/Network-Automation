@@ -1,0 +1,21 @@
+---
+- name: Configure Ubuntu management server Netplan
+  hosts: ubuntu-mgmt
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Deploy management server Netplan configuration
+      ansible.builtin.template:
+        src: ../../templates/linux/netplan-ubuntu-mgmt-config.yaml.j2
+        dest: /etc/netplan/00-installer-config.yaml
+        owner: root
+        group: root
+        mode: "0600"
+        backup: true
+      notify: Apply Netplan
+
+  handlers:
+    - name: Apply Netplan
+      ansible.builtin.command:
+        cmd: netplan apply

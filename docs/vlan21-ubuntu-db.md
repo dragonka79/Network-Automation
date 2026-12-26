@@ -140,12 +140,13 @@ ansible-playbook playbooks/linux/configure_postgresql_database.yml -e ansible_be
 - [x] `PUBLIC` database CONNECT/TEMPORARY privileges revoked; `lab_api` CONNECT retained
 - [x] Remote `lab_api` authentication and SQL query from VLAN 20 verified
 - [x] Enforce and verify least-privilege network/host firewall policy for TCP/5432 (allow `10.0.20.50` only; test denied sources)
+- [x] Confirm the EVE-NG `eth5` to `pnet5` connection persists after a controlled reboot
+- [x] Confirm VLAN 21 OSPF prefix is learned by the core routers (local interface participation already verified)
+- [x] Bring `ubuntu-mgmt` Netplan route modification into Git/Ansible to prevent drift
+
 
 **Planned / pending**
 
-- [ ] Confirm the EVE-NG `eth5` to `pnet5` connection persists after a controlled reboot
-- [ ] Confirm VLAN 21 OSPF prefix is learned by the core routers (local interface participation already verified)
-- [ ] Bring `ubuntu-mgmt` Netplan route modification into Git/Ansible to prevent drift
 - [ ] Remove temporary forced PostgreSQL restart task, if still present; confirm configuration playbook idempotency
 - [ ] Define first useful database-backed FastAPI feature and necessary schema/table privileges
 - [ ] Configure FastAPI database connection settings, secrets, timeouts, and driver via Ansible; preserve existing endpoints
