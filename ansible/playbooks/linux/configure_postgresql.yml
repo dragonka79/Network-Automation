@@ -48,12 +48,6 @@
       changed_when: false
       when: not ansible_check_mode
 
-    # - name: Activate initial PostgreSQL configuration
-    #   ansible.builtin.systemd_service:
-    #     name: postgresql@18-main
-    #     state: restarted
-    #   when: not ansible_check_mode
-
   handlers:
     - name: Restart PostgreSQL
       ansible.builtin.systemd_service:

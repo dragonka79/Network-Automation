@@ -143,11 +143,12 @@ ansible-playbook playbooks/linux/configure_postgresql_database.yml -e ansible_be
 - [x] Confirm the EVE-NG `eth5` to `pnet5` connection persists after a controlled reboot
 - [x] Confirm VLAN 21 OSPF prefix is learned by the core routers (local interface participation already verified)
 - [x] Bring `ubuntu-mgmt` Netplan route modification into Git/Ansible to prevent drift
+- [x] Remove temporary forced PostgreSQL restart task, if still present; confirm configuration playbook idempotency
 
 
 **Planned / pending**
 
-- [ ] Remove temporary forced PostgreSQL restart task, if still present; confirm configuration playbook idempotency
+
 - [ ] Define first useful database-backed FastAPI feature and necessary schema/table privileges
 - [ ] Configure FastAPI database connection settings, secrets, timeouts, and driver via Ansible; preserve existing endpoints
 - [ ] Test successful and failed database-backed API requests from VLAN 10 through Nginx
