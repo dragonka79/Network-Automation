@@ -144,13 +144,13 @@ ansible-playbook playbooks/linux/configure_postgresql_database.yml -e ansible_be
 - [x] Confirm VLAN 21 OSPF prefix is learned by the core routers (local interface participation already verified)
 - [x] Bring `ubuntu-mgmt` Netplan route modification into Git/Ansible to prevent drift
 - [x] Remove temporary forced PostgreSQL restart task, if still present; confirm configuration playbook idempotency
+- [x] Configure FastAPI database connection settings, secrets, timeouts, and driver via Ansible; preserve existing endpoints
 
 
 **Planned / pending**
 
 
 - [ ] Define first useful database-backed FastAPI feature and necessary schema/table privileges
-- [ ] Configure FastAPI database connection settings, secrets, timeouts, and driver via Ansible; preserve existing endpoints
 - [ ] Test successful and failed database-backed API requests from VLAN 10 through Nginx
 - [ ] Configure PostgreSQL logging, selective forwarding to central rsyslog, retention, and disk monitoring without leaking secrets
 - [ ] Define backup schedule, storage location, and **test a restore**
@@ -158,4 +158,4 @@ ansible-playbook playbooks/linux/configure_postgresql_database.yml -e ansible_be
 - [ ] Integrate future VLAN 210 monitoring/telemetry VM when deployed
 - [ ] Review TLS requirements for application-to-database connections
 
-Status reflects observed and reported work in this VLAN 21 configuration conversation through 24 December 2026. Pending items are not marked complete.
+Status reflects observed and reported work in this VLAN 21 configuration conversation through 26 December 2026. Pending items are not marked complete.
