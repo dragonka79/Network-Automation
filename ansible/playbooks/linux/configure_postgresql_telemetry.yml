@@ -1,0 +1,166 @@
+---
+- name: Configure PostgreSQL telemetry storage
+  hosts: vlan21_servers
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Create telemetry schema
+      community.postgresql.postgresql_schema:
+        database: labdb
+        name: telemetry
+        owner: postgres
+        state: present
+        login_unix_socket: /var/run/postgresql
+      become_user: postgres
+
+    - name: Verify telemetry schema exists and is owned by postgres
+      community.postgresql.postgresql_query:
+        db: labdb
+        query: |
+          SELECT EXISTS (
+            SELECT 1
+            FROM pg_namespace
+            WHERE nspname = 'telemetry'
+              AND nspowner = (
+                SELECT oid
+                FROM pg_roles
+                WHERE rolname = 'postgres'
+              )
+          ) AS schema_valid;
+        login_unix_socket: /var/run/postgresql
+      become_user: postgres
+      register: schema_check
+      changed_when: false
+      when: not ansible_check_mode
+
+    - name: Assert telemetry schema configuration
+      ansible.builtin.assert:
+        that:
+          - schema_check.query_result[0].schema_valid | bool
+        fail_msg: "Telemetry schema is missing or has an incorrect owner."
+      when: not ansible_check_mode
+    - name: Check whether telemetry events table exists
+      community.postgresql.postgresql_query:
+        db: labdb
+        query: |
+          SELECT to_regclass('telemetry.events') IS NOT NULL AS table_exists;
+        login_unix_socket: /var/run/postgresql
+      become_user: postgres
+      register: telemetry_table_exists
+      changed_when: false
+      when: not ansible_check_mode
+
+    - name: Create telemetry events table
+      community.postgresql.postgresql_query:
+        db: labdb
+        query: |
+          CREATE TABLE IF NOT EXISTS telemetry.events (
+              id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+              timestamp TIMESTAMPTZ NOT NULL,
+              source TEXT NOT NULL,
+              event TEXT NOT NULL,
+              status TEXT NOT NULL,
+              details JSONB NOT NULL DEFAULT '{}'::jsonb
+          );
+        login_unix_socket: /var/run/postgresql
+      become_user: postgres
+      register: telemetry_table
+      changed_when: "'CREATE TABLE' in telemetry_table.statusmessage"
+      when:
+        - not ansible_check_mode
+        - not telemetry_table_exists.query_result[0].table_exists
+
+    - name: Verify telemetry events table
+      community.postgresql.postgresql_query:
+        db: labdb
+        query: |
+          SELECT
+              COUNT(*) = 6 AS columns_valid
+          FROM information_schema.columns
+          WHERE table_schema = 'telemetry'
+            AND table_name = 'events'
+            AND (
+                (column_name = 'id' AND data_type = 'bigint')
+                OR
+                (column_name = 'timestamp'
+                 AND data_type = 'timestamp with time zone')
+                OR
+                (column_name = 'source' AND data_type = 'text')
+                OR
+                (column_name = 'event' AND data_type = 'text')
+                OR
+                (column_name = 'status' AND data_type = 'text')
+                OR
+                (column_name = 'details' AND data_type = 'jsonb')
+            );
+        login_unix_socket: /var/run/postgresql
+      become_user: postgres
+      register: telemetry_table_check
+      changed_when: false
+      when: not ansible_check_mode
+
+    - name: Assert telemetry table structure
+      ansible.builtin.assert:
+        that:
+          - telemetry_table_check.query_result[0].columns_valid | bool
+        fail_msg: "Telemetry events table structure is incorrect."
+      when: not ansible_check_mode
+
+    - name: Grant telemetry schema usage
+      community.postgresql.postgresql_privs:
+        database: labdb
+        type: schema
+        objs: telemetry
+        roles: lab_api
+        privs: USAGE
+        state: present
+        login_unix_socket: /var/run/postgresql
+      become_user: postgres
+
+    - name: Grant telemetry events read and insert permissions
+      community.postgresql.postgresql_privs:
+        database: labdb
+        type: table
+        schema: telemetry
+        objs: events
+        roles: lab_api
+        privs: SELECT,INSERT
+        state: present
+        login_unix_socket: /var/run/postgresql
+      become_user: postgres
+      
+    - name: Verify telemetry application privileges
+      community.postgresql.postgresql_query:
+        db: labdb
+        query: |
+          SELECT
+            has_schema_privilege('lab_api', 'telemetry', 'USAGE')
+              AS schema_usage,
+            has_schema_privilege('lab_api', 'telemetry', 'CREATE')
+              AS schema_create,
+            has_table_privilege('lab_api', 'telemetry.events', 'SELECT')
+              AS table_select,
+            has_table_privilege('lab_api', 'telemetry.events', 'INSERT')
+              AS table_insert,
+            has_table_privilege('lab_api', 'telemetry.events', 'UPDATE')
+              AS table_update,
+            has_table_privilege('lab_api', 'telemetry.events', 'DELETE')
+              AS table_delete;
+        login_unix_socket: /var/run/postgresql
+      become_user: postgres
+      register: telemetry_privileges
+      changed_when: false
+      when: not ansible_check_mode
+
+    - name: Assert least-privilege configuration
+      ansible.builtin.assert:
+        that:
+          - telemetry_privileges.query_result[0].schema_usage | bool
+          - not (telemetry_privileges.query_result[0].schema_create | bool)
+          - telemetry_privileges.query_result[0].table_select | bool
+          - telemetry_privileges.query_result[0].table_insert | bool
+          - not (telemetry_privileges.query_result[0].table_update | bool)
+          - not (telemetry_privileges.query_result[0].table_delete | bool)
+        fail_msg: "Telemetry application privileges do not match the security policy."
+      when: not ansible_check_mode

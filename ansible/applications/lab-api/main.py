@@ -6,8 +6,11 @@ import time
 import psycopg
 from fastapi import HTTPException
 from datetime import datetime, timezone
-
 from fastapi import FastAPI, Request
+from typing import Any, Literal
+from pydantic import BaseModel, Field, field_validator
+from psycopg.types.json import Jsonb
+from psycopg.rows import dict_row
 
 
 class JsonFormatter(logging.Formatter):
@@ -65,8 +68,8 @@ def status():
         "hostname": socket.gethostname(),
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
-@app.get("/api/db/health")
 
+@app.get("/api/db/health")
 def database_health():
     try:
         with psycopg.connect() as conn:
@@ -87,3 +90,94 @@ def database_health():
             status_code=503,
             detail="Database unavailable"
         )
+
+class TelemetryEvent(BaseModel):
+    schema_version: Literal["1.0"]
+    timestamp: datetime
+    source: str = Field(min_length=1, max_length=100)
+    event: str = Field(min_length=1, max_length=100)
+    status: str = Field(min_length=1, max_length=50)
+    details: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("timestamp")
+    @classmethod
+    def validate_timestamp(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Timestamp must include a timezone")
+        return value.astimezone(timezone.utc)
+
+@app.post("/api/telemetry/events", status_code=201)
+def create_telemetry_event(data: TelemetryEvent):
+    try:
+        with psycopg.connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO telemetry.events
+                        (timestamp, source, event, status, details)
+                    VALUES (%s, %s, %s, %s, %s)
+                    RETURNING id
+                    """,
+                    (
+                        data.timestamp,
+                        data.source,
+                        data.event,
+                        data.status,
+                        Jsonb(data.details),
+                    ),
+                )
+
+                event_id = cur.fetchone()[0]
+
+        return {
+            "status": "created",
+            "id": event_id,
+        }
+    except psycopg.Error:
+        raise HTTPException(
+            status_code=503,
+            detail="Database unavailable",
+        )
+
+@app.get("/api/telemetry/events")
+def get_telemetry_events(
+    limit: int = 20,
+):
+    if not 1 <= limit <= 100:
+        raise HTTPException(
+            status_code=422,
+            detail="Limit must be between 1 and 100",
+        )
+
+    try:
+        with psycopg.connect(row_factory=dict_row) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT
+                        id,
+                        timestamp,
+                        source,
+                        event,
+                        status,
+                        details
+                    FROM telemetry.events
+                    ORDER BY id DESC
+                    LIMIT %s
+                    """,
+                    (limit,),
+                )
+
+                events = cur.fetchall()
+
+        return {
+            "count": len(events),
+            "events": events,
+        }
+
+    except psycopg.Error:
+        raise HTTPException(
+            status_code=503,
+            detail="Database unavailable",
+        )
+
