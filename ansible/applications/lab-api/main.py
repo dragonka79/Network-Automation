@@ -3,6 +3,8 @@ import logging
 import socket
 import sys
 import time
+import psycopg
+from fastapi import HTTPException
 from datetime import datetime, timezone
 
 from fastapi import FastAPI, Request
@@ -63,3 +65,25 @@ def status():
         "hostname": socket.gethostname(),
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
+@app.get("/api/db/health")
+
+def database_health():
+    try:
+        with psycopg.connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT 1")
+                result = cur.fetchone()
+
+        if result != (1,):
+            raise RuntimeError("Unexpected database response")
+
+        return {
+            "status": "healthy",
+            "database": "connected"
+        }
+
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Database unavailable"
+        )

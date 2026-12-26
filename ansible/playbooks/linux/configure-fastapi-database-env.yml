@@ -1,0 +1,32 @@
+---
+- name: Configure FastAPI PostgreSQL environment
+  hosts: vlan20_servers
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Verify database password is configured
+      ansible.builtin.assert:
+        that:
+          - vault_postgresql_app_password is defined
+          - vault_postgresql_app_password | default('', true) | length > 0
+        fail_msg: "Database password is missing."
+      no_log: true
+
+    - name: Create application configuration directory
+      ansible.builtin.file:
+        path: /etc/lab-api
+        state: directory
+        owner: root
+        group: lab-api
+        mode: "0750"
+
+    - name: Deploy PostgreSQL environment file
+      ansible.builtin.template:
+        src: ../../templates/linux/lab-api-database.env.j2
+        dest: /etc/lab-api/database.env
+        owner: root
+        group: lab-api
+        mode: "0640"
+      no_log: true # prevents the deployment task from exposing the password in Ansible output
+      when: not ansible_check_mode

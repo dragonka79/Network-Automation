@@ -1,0 +1,22 @@
+---
+- name: Install PostgreSQL driver for FastAPI
+  hosts: vlan20_servers
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Install psycopg 3 in FastAPI virtual environment
+      ansible.builtin.pip:
+        name: "psycopg[binary]"
+        virtualenv: /opt/lab-api/venv
+        state: present
+
+    - name: Verify psycopg installation
+      ansible.builtin.command:
+        argv:
+          - /opt/lab-api/venv/bin/python
+          - -c
+          - "import psycopg; print(psycopg.__version__)"
+      register: psycopg_version
+      changed_when: false
+      when: not ansible_check_mode
