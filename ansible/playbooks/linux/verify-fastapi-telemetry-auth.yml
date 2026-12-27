@@ -1,0 +1,23 @@
+---
+- name: Verify FastAPI telemetry authentication
+  hosts: vlan20_servers
+  gather_facts: false
+
+  tasks:
+    - name: Verify authenticated telemetry GET
+      ansible.builtin.uri:
+        url: http://127.0.0.1:8000/api/telemetry/events?limit=1
+        method: GET
+        headers:
+          X-API-Key: "{{ vault_telemetry_api_key }}"
+        status_code: 200
+        return_content: false
+      register: telemetry_auth_result
+      no_log: true
+
+    - name: Assert authenticated request succeeded
+      ansible.builtin.assert:
+        that:
+          - telemetry_auth_result.status == 200
+        success_msg: "Telemetry API authentication succeeded."
+        fail_msg: "Telemetry API authentication failed."

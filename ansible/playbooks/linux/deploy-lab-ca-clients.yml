@@ -1,0 +1,22 @@
+---
+- name: Install AIOps Lab CA on VLAN 10 clients
+  hosts: vlan10_clients
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Install internal CA certificate
+      ansible.builtin.copy:
+        src: /home/zolcs/automation-pki/ca/lab-ca.crt
+        dest: /usr/local/share/ca-certificates/aiops-lab-ca.crt
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Update CA trust store
+      no_log: true
+      
+  handlers:
+    - name: Update CA trust store
+      ansible.builtin.command:
+        cmd: update-ca-certificates
+      when: not ansible_check_mode

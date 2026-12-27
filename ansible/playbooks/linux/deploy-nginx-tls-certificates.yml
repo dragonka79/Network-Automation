@@ -1,0 +1,35 @@
+---
+- name: Deploy Nginx TLS certificates
+  hosts: vlan20_servers
+  become: true
+  gather_facts: false
+
+  vars:
+    tls_source_dir: /home/zolcs/automation-pki/servers/ubuntu-server
+    tls_dest_dir: /etc/nginx/ssl
+
+  tasks:
+    - name: Create Nginx TLS directory
+      ansible.builtin.file:
+        path: "{{ tls_dest_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+
+    - name: Deploy server certificate
+      ansible.builtin.copy:
+        src: "{{ tls_source_dir }}/server.crt"
+        dest: "{{ tls_dest_dir }}/server.crt"
+        owner: root
+        group: root
+        mode: "0644"
+      no_log: true
+    - name: Deploy server private key
+      ansible.builtin.copy:
+        src: "{{ tls_source_dir }}/server.key"
+        dest: "{{ tls_dest_dir }}/server.key"
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true

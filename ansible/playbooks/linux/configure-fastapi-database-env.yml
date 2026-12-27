@@ -29,4 +29,12 @@
         group: lab-api
         mode: "0640"
       no_log: true # prevents the deployment task from exposing the password in Ansible output
+      notify: Restart FastAPI
       when: not ansible_check_mode
+
+  handlers:
+    - name: Restart FastAPI
+      ansible.builtin.systemd_service:
+        name: lab-api.service
+        state: restarted
+

@@ -11,6 +11,11 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, field_validator
 from psycopg.types.json import Jsonb
 from psycopg.rows import dict_row
+import os
+import hmac
+
+from fastapi import Depends
+from fastapi.security import APIKeyHeader
 
 
 class JsonFormatter(logging.Formatter):
@@ -27,6 +32,32 @@ if not logger.handlers:
     logger.addHandler(handler)
 
 app = FastAPI(title="AI Network Lab API")
+
+api_key_header = APIKeyHeader(
+    name="X-API-Key",
+    auto_error=False,
+)
+
+
+def verify_telemetry_api_key(
+    api_key: str | None = Depends(api_key_header),
+):
+    expected_key = os.environ.get("TELEMETRY_API_KEY")
+
+    if not expected_key:
+        raise HTTPException(
+            status_code=503,
+            detail="Telemetry authentication unavailable",
+        )
+
+    if not api_key or not hmac.compare_digest(
+        api_key,
+        expected_key,
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid or missing API key",
+        )
 
 
 @app.middleware("http")
@@ -106,7 +137,11 @@ class TelemetryEvent(BaseModel):
             raise ValueError("Timestamp must include a timezone")
         return value.astimezone(timezone.utc)
 
-@app.post("/api/telemetry/events", status_code=201)
+@app.post(
+    "/api/telemetry/events",
+    status_code=201,
+    dependencies=[Depends(verify_telemetry_api_key)],
+)
 def create_telemetry_event(data: TelemetryEvent):
     try:
         with psycopg.connect() as conn:
@@ -139,7 +174,10 @@ def create_telemetry_event(data: TelemetryEvent):
             detail="Database unavailable",
         )
 
-@app.get("/api/telemetry/events")
+@app.get(
+    "/api/telemetry/events",
+    dependencies=[Depends(verify_telemetry_api_key)],
+)
 def get_telemetry_events(
     limit: int = 20,
 ):
