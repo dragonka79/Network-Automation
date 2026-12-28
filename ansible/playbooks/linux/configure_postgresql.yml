@@ -30,6 +30,14 @@
           host {{ pg_database }} {{ pg_app_user }} {{ pg_app_host }} scram-sha-256
         backup: true
       notify: Restart PostgreSQL
+      
+    - name: Prevent SQL statement logging for ordinary errors
+      ansible.builtin.lineinfile:
+        path: "{{ pg_config_dir }}/postgresql.conf"
+        regexp: '^\s*#?\s*log_min_error_statement\s*='
+        line: "log_min_error_statement = panic"
+        backup: true
+      notify: Reload PostgreSQL
 
     - name: Validate PostgreSQL configuration
       ansible.builtin.command:
@@ -53,4 +61,8 @@
       ansible.builtin.systemd_service:
         name: postgresql@18-main
         state: restarted
+    - name: Reload PostgreSQL
+      ansible.builtin.systemd_service:
+        name: postgresql@18-main
+        state: reloaded
 

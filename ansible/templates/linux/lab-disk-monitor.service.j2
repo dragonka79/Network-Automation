@@ -1,0 +1,9 @@
+[Unit]
+Description=AIOps Lab Disk Usage Monitor
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/lab-disk-monitor.sh
+User=root
+Group=root

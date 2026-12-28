@@ -1,0 +1,53 @@
+# Managed by Ansible: selective PostgreSQL operational forwarding.
+# Raw PostgreSQL log messages are not forwarded.
+
+module(load="imfile")
+
+input(
+    type="imfile"
+    File="/var/log/postgresql/postgresql-18-main.log"
+    Tag="postgresql:"
+    Facility="local6"
+    Severity="info"
+    PersistStateInterval="100"
+    freshStartTail="on"
+)
+
+template(
+    name="PostgreSQLOperationalEvent"
+    type="string"
+    string="<134>%TIMESTAMP:::date-rfc3339% %HOSTNAME% postgresql: database_lifecycle_event\n"
+)
+
+if ($programname == "postgresql" and
+    (
+        $msg contains "database system is ready to accept connections" or
+        $msg contains "database system is shut down" or
+        $msg contains "received fast shutdown request"
+    )
+) then {
+    action(
+        type="omfwd"
+        target="{{ lab_syslog_server }}"
+        port="514"
+        protocol="udp"
+        template="PostgreSQLOperationalEvent"
+        action.resumeRetryCount="-1"
+        queue.type="linkedList"
+        queue.size="1000"
+    )
+}
+
+# Forward structured disk-monitoring state changes.
+if ($programname == "lab-disk-monitor") then {
+    action(
+        type="omfwd"
+        target="{{ lab_syslog_server }}"
+        port="514"
+        protocol="udp"
+        action.resumeRetryCount="-1"
+        queue.type="linkedList"
+        queue.size="1000"
+    )
+}
+

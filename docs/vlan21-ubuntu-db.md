@@ -51,6 +51,20 @@ Dedicated PostgreSQL database VM in VLAN 21 for the VLAN 20 FastAPI application.
 - Password issue resolved: an initial unquoted YAML value beginning with `#` was treated as a comment, leaving `lab_api` without a password. Quoting/correcting the Vault value and rerunning Ansible fixed authentication.
 - `telemetry` schema and `telemetry.events` table created through Ansible; application role has only the privileges needed for telemetry operations.
 
+###### PostgreSQL logging and disk monitoring
+- PostgreSQL logs locally to `/var/log/postgresql/postgresql-18-main.log` (`postgres:adm`, mode `0640`); `logging_collector=off`, `log_destination=stderr` under the existing Ubuntu cluster logging arrangement.
+- `log_min_messages=warning` retained; `log_min_error_statement=panic` applied via `configure_postgresql.yml` and reload, then verified in `pg_settings`. This reduces SQL statement exposure for ordinary errors; error messages/details can still contain sensitive values.
+- Local PostgreSQL logrotate policy `/etc/logrotate.d/postgresql-common`: weekly, `rotate 10`, `copytruncate`, `delaycompress`, `compress`. Existing policy preserved.
+- Selective forwarding deployed by `configure-postgresql-rsyslog.yml` using `templates/linux/50-postgresql-forwarding.conf.j2`: rsyslog `imfile` reads the PostgreSQL log and forwards only recognized startup/shutdown lifecycle phrases as normalized `database_lifecycle_event`, not raw PostgreSQL lines or routine checkpoints.
+- Forwarding destination: `ubuntu-mgmt` (`10.0.30.50`, UDP/514); central output `/var/log/network/ubuntu-db.log`. The actual `imfile` path was verified with a synthetic PostgreSQL `RAISE LOG` event, which arrived centrally at 2026-12-28 13:16 UTC. A separate `logger` test verified the syslog forwarding rule.
+- `syslog` runs with supplementary group `adm`; direct reading of the PostgreSQL log was verified without changing permissions. The `test -r` check returned nonzero despite a successful direct read; no permissions were loosened.
+- Disk monitor: `/usr/local/bin/lab-disk-monitor.sh`, managed by `configure-disk-monitor.yml`; `lab-disk-monitor.service` and `lab-disk-monitor.timer` run a check every five minutes. It checks `/` and emits JSON schema v1.0 only on state changes (`healthy` <75%, `warning` 75–89%, `critical` >=90%). State persists at `/var/lib/lab-disk-monitor/state`.
+- Initial disk-monitor execution verified `healthy` at 29% usage; timer scheduling, state persistence, and centralized forwarding of a **synthetic** warning JSON event were verified. Actual disk-pressure transitions have **not** been tested.
+- Disk baseline: root filesystem 19 GB, 5.1 GB used, 13 GB available; PostgreSQL data 64 MB and local logs 48 KB. Data and logs share `/`, so free-space monitoring is important.
+- Central logrotate policy `/etc/logrotate.d/network`: daily, `rotate 7`, compression with `delaycompress`, dated archives in `/var/log/network/archive`, file mode `0640` (`syslog:adm`), and rsyslog HUP after rotation. Existing archives and permissions verified; `ubuntu-db` has not yet undergone its first daily central rotation.
+- The PostgreSQL rsyslog and disk-monitor playbooks both passed post-deployment `--check --diff` with `changed=0`; check-mode convergence does not replace a second live-run test.
+- Limitations: UDP/514 has no guaranteed delivery or transport encryption; lifecycle forwarding currently uses one generic event name. Disk-monitor events are locally generated and forwarded but are not yet inserted into PostgreSQL telemetry.
+
 ###### DNS and time synchronization
 - DNS record managed by `ansible/vars/dns_hosts.yml` and `ansible/playbooks/linux/add_dns_hosts.yml`
 - Verified: `ubuntu-db.lab.local -> 10.0.21.50`; `ubuntu-mgmt.lab.local -> 10.0.30.50`
@@ -70,6 +84,8 @@ Dedicated PostgreSQL database VM in VLAN 21 for the VLAN 20 FastAPI application.
   - `ansible/playbooks/linux/configure_postgresql.yml` (listeners and host authentication)
   - `ansible/playbooks/linux/configure_postgresql_database.yml` (role, database, CONNECT grant, PUBLIC revocation)
   - `ansible/playbooks/linux/install_postgresql_client.yml` (client on VLAN 20)
+  - `ansible/playbooks/linux/configure-postgresql-rsyslog.yml` (selective PostgreSQL lifecycle and disk-monitor forwarding)
+  - `ansible/playbooks/linux/configure-disk-monitor.yml` (disk monitor script, systemd service/timer)
   - `ansible/playbooks/ios/configure_vlan21_distribution.yml`
   - `ansible/playbooks/ios/access/configure_vlan21.yml`
 - PostgreSQL client 18.7 installed on `ubuntu-server` through Ansible
@@ -121,6 +137,21 @@ ansible-playbook playbooks/linux/configure_postgresql.yml -e ansible_become_pass
 ansible-playbook playbooks/linux/configure_postgresql_database.yml -e ansible_become_password= --check --diff
 ```
 
+**Logging and monitoring checks (on the respective hosts)**
+```bash
+sudo -u postgres psql -X -c "SHOW log_min_error_statement;"
+sudo tail -n 20 /var/log/postgresql/postgresql-18-main.log
+systemctl list-timers --all lab-disk-monitor.timer
+sudo journalctl -t lab-disk-monitor -n 10 --no-pager
+sudo cat /var/lib/lab-disk-monitor/state
+# On ubuntu-mgmt:
+sudo tail -n 10 /var/log/network/ubuntu-db.log
+sudo ls -lh /var/log/network/archive | tail
+# From ansible/ on ubuntu-automation:
+ansible-playbook playbooks/linux/configure-postgresql-rsyslog.yml -e ansible_become_password= --check --diff
+ansible-playbook playbooks/linux/configure-disk-monitor.yml -e ansible_become_password= --check --diff
+```
+
 ###### Status
 
 **Completed / verified**
@@ -150,11 +181,11 @@ ansible-playbook playbooks/linux/configure_postgresql_database.yml -e ansible_be
 - [x] Authenticated HTTPS telemetry from `client-01` and `client-02` verified in PostgreSQL (`telemetry.events`)
 - [x] Central rsyslog forwarding from both clients verified after deployment; JSON schema v1.0 preserved
 - [x] Both client traffic-generator deployment playbooks verified with `--check --diff`: `changed=0`, `failed=0`
+- [x] Verify failed/unauthorized database-backed API requests from VLAN 10 through Nginx
+- [x] Configure PostgreSQL logging, selective forwarding to central rsyslog, retention, and disk monitoring without leaking secrets
 
 **Planned / pending**
 
-- [ ] Verify failed/unauthorized database-backed API requests from VLAN 10 through Nginx (local FastAPI HTTP 401 rejection already verified)
-- [ ] Configure PostgreSQL logging, selective forwarding to central rsyslog, retention, and disk monitoring without leaking secrets
 - [ ] Define backup schedule, storage location, and **test a restore**
 - [ ] Establish healthy telemetry baseline and controlled reversible failure scenarios (service down, ACL deny, timeout, authentication failure)
 - [ ] Integrate future VLAN 210 monitoring/telemetry VM when deployed
