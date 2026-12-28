@@ -49,7 +49,7 @@ Dedicated PostgreSQL database VM in VLAN 21 for the VLAN 20 FastAPI application.
 - Verified database ACL: `postgres=CTc/postgres`, `lab_api=c/postgres`; no `PUBLIC` entry
 - Actual remote login verified from `ubuntu-server` (`10.0.20.50`) using `psql -h ubuntu-db.lab.local -U lab_api -d labdb -W -c "SELECT current_user, current_database();"`
 - Password issue resolved: an initial unquoted YAML value beginning with `#` was treated as a comment, leaving `lab_api` without a password. Quoting/correcting the Vault value and rerunning Ansible fixed authentication.
-- Database/schema/table permissions beyond CONNECT have **not** been granted for an application feature yet.
+- `telemetry` schema and `telemetry.events` table created through Ansible; application role has only the privileges needed for telemetry operations.
 
 ###### DNS and time synchronization
 - DNS record managed by `ansible/vars/dns_hosts.yml` and `ansible/playbooks/linux/add_dns_hosts.yml`
@@ -146,14 +146,18 @@ ansible-playbook playbooks/linux/configure_postgresql_database.yml -e ansible_be
 - [x] Remove temporary forced PostgreSQL restart task, if still present; confirm configuration playbook idempotency
 - [x] Configure FastAPI database connection settings, secrets, timeouts, and driver via Ansible; preserve existing endpoints
 - [x] Define first useful database-backed FastAPI feature and necessary schema/table privileges
+- [x] API-key-protected telemetry POST/GET integrated with FastAPI; API key managed through Ansible Vault
+- [x] Authenticated HTTPS telemetry from `client-01` and `client-02` verified in PostgreSQL (`telemetry.events`)
+- [x] Central rsyslog forwarding from both clients verified after deployment; JSON schema v1.0 preserved
+- [x] Both client traffic-generator deployment playbooks verified with `--check --diff`: `changed=0`, `failed=0`
 
 **Planned / pending**
 
-- [ ] Test successful and failed database-backed API requests from VLAN 10 through Nginx
+- [ ] Verify failed/unauthorized database-backed API requests from VLAN 10 through Nginx (local FastAPI HTTP 401 rejection already verified)
 - [ ] Configure PostgreSQL logging, selective forwarding to central rsyslog, retention, and disk monitoring without leaking secrets
 - [ ] Define backup schedule, storage location, and **test a restore**
 - [ ] Establish healthy telemetry baseline and controlled reversible failure scenarios (service down, ACL deny, timeout, authentication failure)
 - [ ] Integrate future VLAN 210 monitoring/telemetry VM when deployed
 - [ ] Review TLS requirements for application-to-database connections
 
-Status reflects observed and reported work in this VLAN 21 configuration conversation through 26 December 2026. Pending items are not marked complete.
+Status reflects observed and reported work in this VLAN 21 configuration conversation through 28 December 2026. Pending items are not marked complete.
