@@ -12,6 +12,7 @@ Group=zolcs
 ExecStart=/opt/lab-client/traffic-generator.sh
 Restart=on-failure
 RestartSec=10
+EnvironmentFile=/etc/lab-client/telemetry.env
 
 [Install]
 WantedBy=multi-user.target

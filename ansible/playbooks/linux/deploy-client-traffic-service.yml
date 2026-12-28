@@ -1,0 +1,46 @@
+---
+- name: Deploy VLAN 10 traffic generator systemd services
+  hosts: vlan10_clients
+  become: true
+  gather_facts: false
+  serial: 1
+
+  tasks:
+    - name: Deploy client-specific systemd unit
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../../../clients/{{ inventory_hostname }}/lab-client-traffic.service"
+        dest: /etc/systemd/system/lab-client-traffic.service
+        owner: root
+        group: root
+        mode: "0644"
+        backup: true
+      register: service_unit
+
+    - name: Validate systemd unit
+      ansible.builtin.command:
+        cmd: systemd-analyze verify /etc/systemd/system/lab-client-traffic.service
+      changed_when: false
+      when: not ansible_check_mode
+
+    - name: Reload systemd if configuration changed
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+      when:
+        - not ansible_check_mode
+        - service_unit.changed
+
+    - name: Restart traffic generator if configuration changed
+      ansible.builtin.systemd_service:
+        name: lab-client-traffic.service
+        state: restarted
+      when:
+        - not ansible_check_mode
+        - service_unit.changed
+
+    - name: Verify traffic generator is active
+      ansible.builtin.command:
+        cmd: systemctl is-active lab-client-traffic.service
+      register: service_status
+      changed_when: false
+      failed_when: service_status.stdout != "active"
+      when: not ansible_check_mode

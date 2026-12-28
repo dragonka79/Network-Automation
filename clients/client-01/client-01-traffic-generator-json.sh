@@ -10,6 +10,53 @@ if [[ ! -f "$CONFIG" ]]; then
 fi
 source "$CONFIG"
 
+submit_telemetry() {
+  local payload="$1"
+  local api_payload http_code curl_rc
+
+  [[ -n "${TELEMETRY_API_KEY:-}" ]] || return 0
+  [[ -n "${TELEMETRY_API_URL:-}" ]] || return 0
+
+  api_payload=$(jq -c '{
+    schema_version,
+    timestamp,
+    source: .hostname,
+    event,
+    status,
+    details: (
+      del(
+        .schema_version,
+        .timestamp,
+        .hostname,
+        .service,
+        .event,
+        .status,
+        .level
+      )
+    )
+  }' <<< "$payload") || return 1
+
+  http_code=$(
+    printf 'header = "X-API-Key: %s"\n' "$TELEMETRY_API_KEY" |
+      curl -sS \
+        --connect-timeout 3 \
+        --max-time 5 \
+        -o /dev/null \
+        -w "%{http_code}" \
+        -X POST \
+        -H "Content-Type: application/json" \
+        --config - \
+        --data-binary "$api_payload" \
+        "$TELEMETRY_API_URL" 2>> "$LOG"
+  )
+
+  curl_rc=$?
+
+  if [[ $curl_rc -ne 0 || "$http_code" != "201" ]]; then
+    echo "Telemetry submission failed: curl_rc=${curl_rc} http=${http_code}" >> "$LOG"
+  fi
+}
+
 # Extra fields must be a JSON object produced by jq, not hand-escaped text.
 log_event() {
   local event="$1" status="$2" extra="${3-}" level="INFO" payload
@@ -24,6 +71,7 @@ log_event() {
     --argjson extra "$extra" \
     '$extra + {schema_version:"1.0",timestamp:$timestamp,level:$level,hostname:$hostname,service:"lab-client",event:$event,status:$status}') || return 1
   logger -t lab-client -- "$payload"
+  submit_telemetry "$payload"
 }
 
 # curl time_total is seconds; convert to milliseconds.
