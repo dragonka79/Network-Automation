@@ -65,6 +65,17 @@ Dedicated PostgreSQL database VM in VLAN 21 for the VLAN 20 FastAPI application.
 - The PostgreSQL rsyslog and disk-monitor playbooks both passed post-deployment `--check --diff` with `changed=0`; check-mode convergence does not replace a second live-run test.
 - Limitations: UDP/514 has no guaranteed delivery or transport encryption; lifecycle forwarding currently uses one generic event name. Disk-monitor events are locally generated and forwarded but are not yet inserted into PostgreSQL telemetry.
 
+###### PostgreSQL backup and restore
+- Scope: automated **logical backup of `labdb` only**; cluster-wide roles are deliberately excluded for this lab. `lab_api` and privileges are managed through Ansible/Vault. Manual Proxmox VM backups remain a separate recovery layer.
+- Backup location: `/var/backups/postgresql/` on `ubuntu-db` (same VM/root filesystem, not independent disaster-recovery storage); directory owned by `postgres:postgres`, mode `0700`; backup files mode `0600`.
+- Backup script: `/usr/local/bin/lab-postgresql-backup.sh` (`scripts/linux/lab-postgresql-backup.sh` in Git), run as `postgres` by `lab-postgresql-backup.service`. Uses `pg_dump --format=custom` for `labdb`, checks the archive with `pg_restore --list`, then atomically publishes the `.dump` file; incomplete temporary files are removed. Retains the **7 newest successful** named archives (retention logic configured, not yet exercised over seven backups).
+- Schedule: `lab-postgresql-backup.timer`, daily at **03:00 UTC** on this VM; `Persistent=true` catches up one missed run when the VM is started after downtime. Timer verified `enabled` and `active`; future scheduled execution and missed-run catch-up have not yet been observed.
+- Deployment: `ansible/playbooks/linux/configure-postgresql-backup.yml`; script syntax and `pg_dump`/`pg_restore` availability checked; post-deployment `--check --diff` returned `changed=0`, `failed=0`.
+- Controlled systemd execution verified on **2026-12-29 10:10:54 UTC** (`status=0/SUCCESS`), creating `/var/backups/postgresql/labdb-20261229T101054Z.dump` (93 KB, `postgres:postgres`, `0600`). The initial `Result=success` without execution timestamps did **not** mean a backup had run; verify an actual invocation and artifact.
+- Restore test: `pg_restore --exit-on-error` of the automated archive into isolated `labdb_automated_restore_test` succeeded. **9,322 rows** recovered; maximum event ID **9322**, identity sequence `last_value=9322`, `is_called=true`; latest restored event **2026-12-29 10:10:51 UTC**. Production `labdb` was untouched.
+- An earlier manual custom-format dump was also restored successfully into `labdb_restore_test` (7,900 rows). Both temporary restore databases were subsequently dropped and a query confirmed only `labdb` remained. The automated backup file was retained.
+- Limitations: `pg_restore --list` is an archive-structure check, not a restore test. The automated archive was actually restored once, but routine restore testing is not scheduled. Local-only backups do not protect against loss of the VM/disk; no role/global backup is included by design.
+
 ###### DNS and time synchronization
 - DNS record managed by `ansible/vars/dns_hosts.yml` and `ansible/playbooks/linux/add_dns_hosts.yml`
 - Verified: `ubuntu-db.lab.local -> 10.0.21.50`; `ubuntu-mgmt.lab.local -> 10.0.30.50`
@@ -86,6 +97,7 @@ Dedicated PostgreSQL database VM in VLAN 21 for the VLAN 20 FastAPI application.
   - `ansible/playbooks/linux/install_postgresql_client.yml` (client on VLAN 20)
   - `ansible/playbooks/linux/configure-postgresql-rsyslog.yml` (selective PostgreSQL lifecycle and disk-monitor forwarding)
   - `ansible/playbooks/linux/configure-disk-monitor.yml` (disk monitor script, systemd service/timer)
+  - `ansible/playbooks/linux/configure-postgresql-backup.yml` (backup script, restricted directory, systemd service/timer)
   - `ansible/playbooks/ios/configure_vlan21_distribution.yml`
   - `ansible/playbooks/ios/access/configure_vlan21.yml`
 - PostgreSQL client 18.7 installed on `ubuntu-server` through Ansible
@@ -152,6 +164,20 @@ ansible-playbook playbooks/linux/configure-postgresql-rsyslog.yml -e ansible_bec
 ansible-playbook playbooks/linux/configure-disk-monitor.yml -e ansible_become_password= --check --diff
 ```
 
+**PostgreSQL backup checks (on `ubuntu-db`)**
+```bash
+systemctl list-timers --all lab-postgresql-backup.timer
+systemctl is-enabled lab-postgresql-backup.timer
+systemctl is-active lab-postgresql-backup.timer
+sudo systemctl status lab-postgresql-backup.service --no-pager
+sudo ls -lh /var/backups/postgresql/
+sudo -u postgres pg_restore --list /var/backups/postgresql/labdb-20261229T101054Z.dump | head -n 20
+# Controlled on-demand run, when needed:
+sudo systemctl start lab-postgresql-backup.service
+# From ansible/ on ubuntu-automation:
+ansible-playbook playbooks/linux/configure-postgresql-backup.yml -e ansible_become_password= --check --diff
+```
+
 ###### Status
 
 **Completed / verified**
@@ -183,12 +209,13 @@ ansible-playbook playbooks/linux/configure-disk-monitor.yml -e ansible_become_pa
 - [x] Both client traffic-generator deployment playbooks verified with `--check --diff`: `changed=0`, `failed=0`
 - [x] Verify failed/unauthorized database-backed API requests from VLAN 10 through Nginx
 - [x] Configure PostgreSQL logging, selective forwarding to central rsyslog, retention, and disk monitoring without leaking secrets
+- [x] Define backup schedule, storage location, and **test a restore**
 
 **Planned / pending**
 
-- [ ] Define backup schedule, storage location, and **test a restore**
+
 - [ ] Establish healthy telemetry baseline and controlled reversible failure scenarios (service down, ACL deny, timeout, authentication failure)
 - [ ] Integrate future VLAN 210 monitoring/telemetry VM when deployed
 - [ ] Review TLS requirements for application-to-database connections
 
-Status reflects observed and reported work in this VLAN 21 configuration conversation through 28 December 2026. Pending items are not marked complete.
+Status reflects observed and reported work in this VLAN 21 configuration conversation through 29 December 2026. Pending items are not marked complete.

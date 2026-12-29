@@ -1,0 +1,87 @@
+---
+- name: Configure VLAN 21 PostgreSQL backups
+  hosts: vlan21_servers
+  become: true
+  gather_facts: false
+
+  vars:
+    backup_script: /usr/local/bin/lab-postgresql-backup.sh
+    backup_directory: /var/backups/postgresql
+
+  tasks:
+    - name: Validate backup script syntax
+      ansible.builtin.command:
+        cmd: bash -n {{ playbook_dir }}/../../../scripts/linux/lab-postgresql-backup.sh
+      delegate_to: localhost
+      become: false
+      changed_when: false
+      check_mode: false
+
+    - name: Verify PostgreSQL backup utilities
+      ansible.builtin.command:
+        cmd: "{{ item }} --version"
+      loop:
+        - pg_dump
+        - pg_restore
+      changed_when: false
+      check_mode: false
+
+    - name: Create PostgreSQL backup directory
+      ansible.builtin.file:
+        path: "{{ backup_directory }}"
+        state: directory
+        owner: postgres
+        group: postgres
+        mode: "0700"
+
+    - name: Deploy PostgreSQL backup script
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../../../scripts/linux/lab-postgresql-backup.sh"
+        dest: "{{ backup_script }}"
+        owner: root
+        group: root
+        mode: "0755"
+        backup: true
+
+    - name: Deploy PostgreSQL backup service
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../../templates/linux/lab-postgresql-backup.service.j2"
+        dest: /etc/systemd/system/lab-postgresql-backup.service
+        owner: root
+        group: root
+        mode: "0644"
+        backup: true
+      notify: Reload systemd
+
+    - name: Deploy PostgreSQL backup timer
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../../templates/linux/lab-postgresql-backup.timer.j2"
+        dest: /etc/systemd/system/lab-postgresql-backup.timer
+        owner: root
+        group: root
+        mode: "0644"
+        backup: true
+      notify: Reload systemd
+
+    - name: Apply systemd changes
+      ansible.builtin.meta: flush_handlers
+      when: not ansible_check_mode
+
+    - name: Enable and start PostgreSQL backup timer
+      ansible.builtin.systemd_service:
+        name: lab-postgresql-backup.timer
+        enabled: true
+        state: started
+      when: not ansible_check_mode
+
+    - name: Verify backup timer is active
+      ansible.builtin.command:
+        cmd: systemctl is-active lab-postgresql-backup.timer
+      changed_when: false
+      when: not ansible_check_mode
+
+  handlers:
+    - name: Reload systemd
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+      when: not ansible_check_mode

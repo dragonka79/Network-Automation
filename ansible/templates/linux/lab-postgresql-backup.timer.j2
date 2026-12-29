@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily AIOps Lab PostgreSQL Backup
+
+[Timer]
+OnCalendar=*-*-* 03:00:00
+Persistent=true
+AccuracySec=1min
+Unit=lab-postgresql-backup.service
+
+[Install]
+WantedBy=timers.target
