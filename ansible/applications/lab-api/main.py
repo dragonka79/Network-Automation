@@ -100,8 +100,47 @@ def status():
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
 
+def classify_database_error(exc: Exception) -> str:
+    if not isinstance(exc, psycopg.Error):
+        return "unexpected_error"
+    
+    if isinstance(exc, psycopg.errors.ConnectionTimeout):
+        return "connection_timeout"
+    
+    sqlstate = exc.sqlstate
+
+    if sqlstate == "28P01":
+        return "authentication_failed"
+
+    if sqlstate == "08001":
+        return "connection_failed"
+
+    if sqlstate == "08006":
+        return "connection_failure"
+
+    # Connection failures may have no SQLSTATE.
+    message = str(exc).lower()
+
+    if "timeout expired" in message or "timed out" in message:
+        return "connection_timeout"
+
+    if "connection refused" in message:
+        return "connection_refused"
+
+    if "network is unreachable" in message:
+        return "network_unreachable"
+    if isinstance(exc, psycopg.OperationalError):
+        return "connection_error"
+    
+    return "database_error"
+
 @app.get("/api/db/health")
 def database_health():
+    start = time.perf_counter()
+    error_category = None
+    exception_type = None
+    sqlstate = None
+
     try:
         with psycopg.connect() as conn:
             with conn.cursor() as cur:
@@ -116,11 +155,37 @@ def database_health():
             "database": "connected"
         }
 
-    except Exception:
+    except Exception as exc:
+        error_category = classify_database_error(exc)
+        exception_type = type(exc).__name__
+        sqlstate = exc.sqlstate if isinstance(exc, psycopg.Error) else None
+
         raise HTTPException(
             status_code=503,
             detail="Database unavailable"
+        ) from None
+
+    finally:
+        duration_ms = round(
+            (time.perf_counter() - start) * 1000,
+            2
         )
+
+        success = error_category is None
+
+        logger.info({
+            "schema_version": "1.0",
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "level": "INFO" if success else "ERROR",
+            "hostname": socket.gethostname(),
+            "service": "lab-api",
+            "event": "database_health_check",
+            "status": "success" if success else "failed",
+            "error_category": error_category,
+            "exception_type": exception_type,
+            "sqlstate": sqlstate,
+            "duration_ms": duration_ms,
+        })
 
 class TelemetryEvent(BaseModel):
     schema_version: Literal["1.0"]

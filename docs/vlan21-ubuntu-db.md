@@ -38,6 +38,7 @@ Dedicated PostgreSQL database VM in VLAN 21 for the VLAN 20 FastAPI application.
 - Local PostgreSQL access and `SELECT version()` verified
 - Initial root filesystem: 19 GB, approximately 13 GB available before installation; no separate database volume
 - Python adapter: `python3-psycopg2` 2.9.11; `acl` installed to support Ansible `become_user: postgres`
+- TLS review: PostgreSQL `ssl=on`; configured certificate `/etc/ssl/certs/ssl-cert-snakeoil.pem`, key `/etc/ssl/private/ssl-cert-snakeoil.key`, no CA file configured. An application-style Psycopg connection from `ubuntu-server`, using the service database environment, confirmed `pg_stat_ssl`: `ssl=true`, `TLSv1.3`, `TLS_AES_256_GCM_SHA384`. No `PGSSLMODE` was set in `/etc/lab-api/database.env`; the default `prefer` permits  plaintext fallback and does not verify server identity. Accepted for the isolated lab; trusted CA plus `verify-full` is future hardening, not implemented.
 
 ###### Database and authentication
 - Database: `labdb`, UTF8, owned by `postgres`
@@ -64,6 +65,9 @@ Dedicated PostgreSQL database VM in VLAN 21 for the VLAN 20 FastAPI application.
 - Central logrotate policy `/etc/logrotate.d/network`: daily, `rotate 7`, compression with `delaycompress`, dated archives in `/var/log/network/archive`, file mode `0640` (`syslog:adm`), and rsyslog HUP after rotation. Existing archives and permissions verified; `ubuntu-db` has not yet undergone its first daily central rotation.
 - The PostgreSQL rsyslog and disk-monitor playbooks both passed post-deployment `--check --diff` with `changed=0`; check-mode convergence does not replace a second live-run test.
 - Limitations: UDP/514 has no guaranteed delivery or transport encryption; lifecycle forwarding currently uses one generic event name. Disk-monitor events are locally generated and forwarded but are not yet inserted into PostgreSQL telemetry.
+- FastAPI database diagnostics: `/api/db/health` emits structured `database_health_check` JSON through central rsyslog to `/var/log/network/ubuntu-server.log`, including `status`, `error_category`, `exception_type`, `sqlstate`, and `duration_ms`. Healthy check returned HTTP 200 and a centrally recorded success event with null exception metadata (294.65 ms). Raw exception messages and credentials are not included in these events.
+- Controlled ACL-deny observation: On `dist-2`, temporary sequence 5 (`deny tcp host 10.0.20.50 host 10.0.21.50 eq 5432`) was inserted ahead of the normal permit, then removed using `playbooks/ios/experiment_vlan21_postgresql_acl.yml`. API returned HTTP 503 during the test and HTTP 200 after restoration. The failure event recorded `OperationalError`, `sqlstate=null`, `duration_ms=86.56`, categorized as `database_error` at that time. The original ACL sequences 10/20/30 were verified restored; the event does not establish a specific network failure mechanism.
+- Timeout investigation: An isolated Psycopg attempt to `192.0.2.1:5432` with `connect_timeout=3` raised `ConnectionTimeout` with no SQLSTATE after 3.0 s. The deployed classifier now explicitly maps `psycopg.errors.ConnectionTimeout` to `connection_timeout` and uses `connection_error` as a generic `OperationalError` fallback. Direct synthetic classifier test returned `connection_timeout`. An end-to-end FastAPI timeout event was **not** tested.
 
 ###### PostgreSQL backup and restore
 - Scope: automated **logical backup of `labdb` only**; cluster-wide roles are deliberately excluded for this lab. `lab_api` and privileges are managed through Ansible/Vault. Manual Proxmox VM backups remain a separate recovery layer.
@@ -104,6 +108,7 @@ Dedicated PostgreSQL database VM in VLAN 21 for the VLAN 20 FastAPI application.
 - Configuration changes were reviewed with `--check --diff`; actual deployment and targeted verification completed
 - Temporary forced PostgreSQL restart task was used for initial activation and should be removed if still present
 - Database privilege grant task was skipped in initial check mode because `labdb` did not yet exist; actual grant succeeded
+- FastAPI Ansible verification: `playbooks/linux/deploy-fastapi.yml` deployed the diagnostic metadata, `OperationalError` fallback, and explicit `ConnectionTimeout` classification in separate reviewed changes. Each deployment passed its existing health/status assertions; the final `--check --diff` returned `changed=0`, `failed=0`. Client `GET /api/db/health` returned HTTP 200 after deployment.
 
 ###### Useful commands
 
@@ -210,12 +215,17 @@ ansible-playbook playbooks/linux/configure-postgresql-backup.yml -e ansible_beco
 - [x] Verify failed/unauthorized database-backed API requests from VLAN 10 through Nginx
 - [x] Configure PostgreSQL logging, selective forwarding to central rsyslog, retention, and disk monitoring without leaking secrets
 - [x] Define backup schedule, storage location, and **test a restore**
+- [x] Establish healthy telemetry baseline and controlled reversible failure scenarios (service down, ACL deny, timeout, authentication failure)
+- [x] Review TLS requirements for application-to-database connections
+- [x] Verify central FastAPI database-health JSON with exception metadata and duration; test reversible PostgreSQL ACL denial and recovery, and confirm the original ACL is restored.
+- [x] Reproduce a 3-second Psycopg timeout independently; deploy and directly test `ConnectionTimeout` classification; verify FastAPI Ansible idempotency (`changed=0`, `failed=0`).
+- [x] Verify application-style PostgreSQL connection uses TLS 1.3 and document the lack of certificate identity verification.
 
 **Planned / pending**
 
+- [ ] Optional future hardening: enforce PostgreSQL server identity verification with a trusted CA and `sslmode=verify-full` (current `prefer` mode allows plaintext fallback).
+- [ ] Optional end-to-end verification: observe `connection_timeout` in an actual FastAPI health-check failure event; only the isolated Psycopg timeout and direct classifier behavior were tested.
 
-- [ ] Establish healthy telemetry baseline and controlled reversible failure scenarios (service down, ACL deny, timeout, authentication failure)
 - [ ] Integrate future VLAN 210 monitoring/telemetry VM when deployed
-- [ ] Review TLS requirements for application-to-database connections
 
-Status reflects observed and reported work in this VLAN 21 configuration conversation through 29 December 2026. Pending items are not marked complete.
+Status reflects observed and reported work in this VLAN 21 configuration conversation through 30 December 2026. Pending items are not marked complete.

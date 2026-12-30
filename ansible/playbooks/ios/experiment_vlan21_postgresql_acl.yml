@@ -1,0 +1,42 @@
+---
+- name: VLAN 21 PostgreSQL ACL failure experiment
+  hosts: dist-2
+  gather_facts: false
+
+  vars:
+    experiment_action: inject
+    acl_name: VLAN21-POSTGRESQL
+    temporary_ace: "5 deny tcp host 10.0.20.50 host 10.0.21.50 eq 5432"
+
+  tasks:
+    - name: Validate experiment action
+      ansible.builtin.assert:
+        that:
+          - experiment_action in ['inject', 'restore']
+        fail_msg: "Use experiment_action=inject or restore"
+
+    - name: Inject temporary PostgreSQL deny rule
+      cisco.ios.ios_config:
+        parents: "ip access-list extended {{ acl_name }}"
+        lines:
+          - "{{ temporary_ace }}"
+        match: none
+      when: experiment_action == 'inject'
+
+    - name: Remove temporary PostgreSQL deny rule
+      cisco.ios.ios_config:
+        parents: "ip access-list extended {{ acl_name }}"
+        lines:
+          - "no 5"
+        match: none
+      when: experiment_action == 'restore'
+
+    - name: Verify ACL configuration
+      cisco.ios.ios_command:
+        commands:
+          - "show ip access-lists {{ acl_name }}"
+      register: acl_output
+
+    - name: Display ACL configuration
+      ansible.builtin.debug:
+        var: acl_output.stdout_lines
