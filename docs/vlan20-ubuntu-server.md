@@ -178,10 +178,15 @@ ansible-playbook playbooks/linux/configure-server-rsyslog.yml -e ansible_become_
 - [x] Migrate VLAN 10 clients to access FastAPI through Nginx
 - [x] Restrict Uvicorn to 127.0.0.1:8000
 - [x] Verify direct FastAPI access is blocked
+- [x] Integrate VLAN 20 FastAPI with VLAN 21 PostgreSQL.
+- [x] Implement database-backed telemetry ingestion and retrieval.
+- [x] Configure database-health diagnostics and structured logging.
+- [x] Verify centralized logging and controlled database failure/recovery.
   
 **Planned / pending**
 
-- [ ] Application integration with planned VLAN 21 PostgreSQL server
-- [ ] Monitoring and telemetry integration
+- [ ] Integrate VLAN 20 application monitoring with the future
+      VLAN 210 monitoring and telemetry platform.
+      Dependency: VLAN 210 VM deployment and monitoring stack selection.
 
-> Status reflects verified lab work through 21 December 2026. Planned items are not marked complete.
+> Status reflects verified lab work through 31 December 2026. Planned items are not marked complete.
