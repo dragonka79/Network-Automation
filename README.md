@@ -26,7 +26,7 @@ The lab uses a realistic campus network and separate application, management, au
 | Core routers | Cisco IOSv 15.9(3)M6 |
 | Distribution, access and management switches | Cisco Virtual IOS L2 Experimental Version 15.2 |
 | Automation server VM | Ubuntu 22.04.5 LTS |
-| Management, Linux server and clients VM | Ubuntu 26.04 LTS |
+| Management, linux server and clients VM, database and telemetry server | Ubuntu 26.04 LTS |
 | Automation tools | Python 3.10, Ansible 2.17 |
 | AI platform | Local LLMs with Ollama planned for integration |
 
@@ -35,11 +35,11 @@ The lab uses a realistic campus network and separate application, management, au
 - **VLAN 10 — Users**: Two Ubuntu Desktop VMs (`client-01`, `client-02`) generating simulated application and user traffic, with structured JSON event logging and central syslog forwarding.
 - **VLAN 20 — Application Server**: `ubuntu-server` (`10.0.20.50`) runs Nginx as a reverse proxy to FastAPI/Uvicorn bound to loopback under a dedicated non-root service account. Application deployment and logging are Ansible-managed. A dedicated Docker/Compose VM is a separate future project in VLAN 40.
 - **VLAN 21 — Database Server**: `ubuntu-db` (`10.0.21.50`) runs PostgreSQL 18 with application database `labdb` and least-privilege role `lab_api`. Access from VLAN 20 is authenticated and restricted by UFW and Cisco distribution-switch ACLs.
-- **VLAN 30 — OOB Management**: Ubuntu Server VM, act as the recovery and management network, providing DNS, NTP, DHCP, and central rsyslog services.
+- **VLAN 30 — OOB Management**: `ubuntu-mgmt` (`10.0.30.50`). Ubuntu Server VM, act as the recovery and management network, providing DNS, NTP, DHCP, and central rsyslog services.
 - **VLAN 40 - Dedicated Docker VM**: Ubuntu Server VM for Docker Engine and Docker Compose experiments
-- **VLAN 200 — Automation**: Ubuntu Server VM running Python and Ansible; source of truth; Github integration
+- **VLAN 200 — Automation**: `ubuntu-automation` (`10.0.200.50`). Ubuntu Server VM running Python and Ansible; source of truth; Github integration
 - **VLAN 201 — AI** VM for local LLMs; Ollama; dual-NIC configuration for potential remote GPU access.
-- **VLAN 210 — Telemetry**: Planned VM for metrics, logs, traces and probes.
+- **VLAN 210 — Telemetry**: `ubuntu-tm` (`10.0.210.50`). Planned VM for metrics, logs, traces and probes.
 - **Future**: Possible dedicated AI VM gateway.
 
 ## Current Implementation
@@ -58,7 +58,7 @@ The lab uses a realistic campus network and separate application, management, au
 - Manage Cisco IOS ACLs with the idempotent `cisco.ios.ios_acls` resource module and save verified switch running configurations to startup-config with a reusable Ansible playbook.
 - Maintain automation scripts and lab documentation in GitHub.
 
-## VLAN 10/20/21 Implementation Status
+## VLAN 10/20/21/210 Implementation Status
 
 | Segment | Completed | Next work |
 |---|---|---|
@@ -66,7 +66,6 @@ The lab uses a realistic campus network and separate application, management, au
 | VLAN 20 | Nginx reverse proxy; non-root FastAPI service; Ansible deployment; request logging; PostgreSQL client connectivity and authentication verified | Add database-backed endpoints, connection configuration and secrets, schema-specific privileges, and failure handling |
 | VLAN 21 | PostgreSQL 18; `labdb`/`lab_api`; Vault-protected credentials; SCRAM authentication; `PUBLIC` database access revoked; UFW and dual-switch ACL protection tested | Backups and restore testing; PostgreSQL logging/monitoring; TLS review; infrastructure persistence checks |
 
-**VLAN 21 follow-up checks:** verify EVE-NG `eth5`/`pnet5` persistence after reboot, core OSPF learning, management Netplan configuration in Git/Ansible, and PostgreSQL playbook idempotency (including removal of any temporary forced restart task).
 
 ## Planned Development
 
