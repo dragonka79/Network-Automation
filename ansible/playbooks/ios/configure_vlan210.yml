@@ -1,0 +1,43 @@
+---
+- name: Configure VLAN 210 telemetry access
+  hosts: access-3
+  gather_facts: false
+
+  tasks:
+    - name: Create VLAN 210
+      cisco.ios.ios_vlans:
+        config:
+          - vlan_id: 210
+            name: TELEMETRY
+        state: merged
+
+    - name: Configure ubuntu-tm access port
+      cisco.ios.ios_config:
+        parents: interface GigabitEthernet0/3
+        lines:
+          - description ubuntu-tm
+          - switchport mode access
+          - switchport access vlan 210
+          - spanning-tree portfast
+          - no shutdown
+
+    - name: Extend access-3 uplink trunk
+      cisco.ios.ios_config:
+        parents: interface GigabitEthernet0/1
+        # Explicit final VLAN list for straightforward idempotency.
+        # Preserve VLAN 21 while enabling VLAN 210.
+        lines:
+          - switchport trunk allowed vlan 21,210 
+
+- name: Extend dist-2 trunk to access-3
+  hosts: dist-2
+  gather_facts: false
+
+  tasks:
+    - name: Permit VLAN 210 on dist-2 Gi1/3
+      cisco.ios.ios_config:
+        parents: interface GigabitEthernet1/3
+        # Explicit final VLAN list for straightforward idempotency.
+        # Preserve VLAN 21 while enabling VLAN 210.
+        lines:
+          - switchport trunk allowed vlan 21,210 

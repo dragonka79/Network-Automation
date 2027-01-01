@@ -1,0 +1,49 @@
+---
+- name: Verify VLAN 210 on access-3
+  hosts: access-3
+  gather_facts: false
+
+  tasks:
+    - name: Collect VLAN and interface information
+      cisco.ios.ios_command:
+        commands:
+          - show vlan brief
+          - show interfaces GigabitEthernet0/3 switchport
+          - show interfaces GigabitEthernet0/3 status
+          - show interfaces trunk
+      register: access_result
+
+    - name: Verify VLAN 210 access configuration
+      ansible.builtin.assert:
+        that:
+          - "'210' in access_result.stdout[0]"
+          - "'Access Mode VLAN: 210' in access_result.stdout[1]"
+          - "'21,210' in access_result.stdout[3]"
+        fail_msg: "VLAN 210 access configuration verification failed."
+        success_msg: "VLAN 210 access configuration verified."
+
+    - name: Display access switch information
+      ansible.builtin.debug:
+        var: access_result.stdout_lines
+
+- name: Verify VLAN 210 trunk on dist-2
+  hosts: dist-2
+  gather_facts: false
+
+  tasks:
+    - name: Collect trunk information
+      cisco.ios.ios_command:
+        commands:
+          - show interfaces trunk
+      register: distribution_result
+
+    - name: Verify VLAN 210 trunk configuration
+      ansible.builtin.assert:
+        that:
+          - "'21,210' in distribution_result.stdout[0]"
+        fail_msg: "VLAN 210 is not permitted on the distribution trunk."
+        success_msg: "VLAN 210 distribution trunk verified."
+
+    - name: Display distribution trunk information
+      ansible.builtin.debug:
+        var: distribution_result.stdout_lines
