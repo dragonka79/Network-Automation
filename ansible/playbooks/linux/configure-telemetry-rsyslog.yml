@@ -1,0 +1,45 @@
+---
+- name: Configure selective VLAN 210 system log forwarding
+  hosts: vlan210_servers
+  become: true
+  gather_facts: false
+
+  vars:
+    lab_syslog_server: 10.0.30.50
+    telemetry_rsyslog_config: /etc/rsyslog.d/50-telemetry-forwarding.conf
+
+  tasks:
+    - name: Deploy telemetry forwarding configuration
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../../templates/linux/50-telemetry-forwarding.conf.j2"
+        dest: "{{ telemetry_rsyslog_config }}"
+        owner: root
+        group: root
+        mode: "0644"
+        backup: true
+      notify: Restart rsyslog
+
+    - name: Validate rsyslog configuration
+      ansible.builtin.command:
+        cmd: rsyslogd -N1
+      changed_when: false
+      when: not ansible_check_mode
+
+    - name: Activate validated configuration
+      ansible.builtin.meta: flush_handlers
+      when: not ansible_check_mode
+
+    - name: Verify rsyslog service is active
+      ansible.builtin.command:
+        cmd: systemctl is-active rsyslog
+      register: rsyslog_status
+      changed_when: false
+      failed_when: rsyslog_status.stdout != "active"
+      when: not ansible_check_mode
+
+  handlers:
+    - name: Restart rsyslog
+      ansible.builtin.service:
+        name: rsyslog
+        state: restarted
+      when: not ansible_check_mode

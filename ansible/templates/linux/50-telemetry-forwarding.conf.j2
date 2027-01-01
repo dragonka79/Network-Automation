@@ -1,0 +1,19 @@
+# Managed by Ansible: selective VLAN 210 system log forwarding.
+# Preserve existing local logging.
+
+if (
+    $syslogfacility-text == "auth" or
+    $syslogfacility-text == "authpriv" or
+    $syslogseverity <= 3 or
+    $programname == "chronyd"
+) then {
+    action(
+        type="omfwd"
+        target="{{ lab_syslog_server }}"
+        port="514"
+        protocol="udp"
+        action.resumeRetryCount="-1"
+        queue.type="linkedList"
+        queue.size="1000"
+    )
+}
