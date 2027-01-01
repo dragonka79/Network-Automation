@@ -6,3 +6,8 @@ dns_hosts:
   - ip: "10.0.21.50"
     fqdn: "ubuntu-db.lab.local"
     hostname: "ubuntu-db"
+
+  - ip: "10.0.210.50"
+    fqdn: "ubuntu-tm.lab.local"
+    hostname: "ubuntu-tm"
+  
