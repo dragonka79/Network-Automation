@@ -1,0 +1,111 @@
+---
+- name: Configure Prometheus on VLAN 210
+  hosts: vlan210_servers
+  become: true
+  gather_facts: false
+
+  vars:
+    prometheus_data_dir: /var/lib/monitoring/prometheus
+    prometheus_config: /etc/prometheus/prometheus.yml
+    prometheus_defaults: /etc/default/prometheus
+
+    prometheus_retention: 7d
+    prometheus_scrape_interval: 30s
+    prometheus_evaluation_interval: 30s
+    prometheus_self_scrape_interval: 30s
+
+  tasks:
+    - name: Verify monitoring filesystem is mounted
+      ansible.builtin.command:
+        cmd: mountpoint -q /var/lib/monitoring
+      changed_when: false
+      check_mode: false
+
+    - name: Create Prometheus data directory
+      ansible.builtin.file:
+        path: "{{ prometheus_data_dir }}"
+        state: directory
+        owner: prometheus
+        group: prometheus
+        mode: "0750"
+
+    - name: Configure Prometheus storage and retention
+      ansible.builtin.lineinfile:
+        path: "{{ prometheus_defaults }}"
+        regexp: '^ARGS='
+        line: 'ARGS="--storage.tsdb.path={{ prometheus_data_dir }} --storage.tsdb.retention.time={{ prometheus_retention }}"'
+        backup: true
+      notify: Restart Prometheus
+
+    - name: Configure global scrape interval
+      ansible.builtin.lineinfile:
+        path: "{{ prometheus_config }}"
+        regexp: '^  scrape_interval:'
+        line: '  scrape_interval: {{ prometheus_scrape_interval }}'
+        backup: true
+      notify: Restart Prometheus
+
+    - name: Configure evaluation interval
+      ansible.builtin.lineinfile:
+        path: "{{ prometheus_config }}"
+        regexp: '^  evaluation_interval:'
+        line: '  evaluation_interval: {{ prometheus_evaluation_interval }}'
+        backup: true
+      notify: Restart Prometheus
+
+    - name: Configure Prometheus self-scrape interval
+      ansible.builtin.lineinfile:
+        path: "{{ prometheus_config }}"
+        regexp: '^    scrape_interval:'
+        line: '    scrape_interval: {{ prometheus_self_scrape_interval }}'
+        backup: true
+      notify: Restart Prometheus
+
+    - name: Remove obsolete self-scrape timeout
+      ansible.builtin.lineinfile:
+        path: "{{ prometheus_config }}"
+        regexp: '^    scrape_timeout: 5s'
+        state: absent
+        backup: true
+      notify: Restart Prometheus
+
+    - name: Remove outdated global interval comments
+      ansible.builtin.replace:
+        path: "{{ prometheus_config }}"
+        regexp: '(?m)^(  (?:scrape_interval|evaluation_interval): \S+)\s+#.*$'
+        replace: '\g<1>'
+        backup: true
+      notify: Restart Prometheus
+
+    - name: Remove outdated self-scrape comment
+      ansible.builtin.lineinfile:
+        path: "{{ prometheus_config }}"
+        regexp: '^\s*# Override the global default and scrape targets'
+        state: absent
+        backup: true
+      notify: Restart Prometheus
+
+    - name: Validate Prometheus configuration
+      ansible.builtin.command:
+        cmd: promtool check config /etc/prometheus/prometheus.yml
+      changed_when: false
+      when: not ansible_check_mode
+
+    - name: Activate validated configuration
+      ansible.builtin.meta: flush_handlers
+      when: not ansible_check_mode
+
+    - name: Verify Prometheus service is active
+      ansible.builtin.command:
+        cmd: systemctl is-active prometheus
+      register: prometheus_status
+      changed_when: false
+      failed_when: prometheus_status.stdout != "active"
+      when: not ansible_check_mode
+
+  handlers:
+    - name: Restart Prometheus
+      ansible.builtin.systemd_service:
+        name: prometheus
+        state: restarted
+      when: not ansible_check_mode
