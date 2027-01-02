@@ -1,0 +1,87 @@
+---
+rule_files:
+  - /etc/prometheus/rules/self-monitoring.yml
+
+
+evaluation_interval: 30s
+
+tests:
+  - interval: 30s
+    input_series:
+      - series: 'node_filesystem_size_bytes{job="node",instance="localhost:9100",fstype="ext4",mountpoint="/",device="/dev/root"}'
+        values: '1000+0x20'
+
+      - series: 'node_filesystem_avail_bytes{job="node",instance="localhost:9100",fstype="ext4",mountpoint="/",device="/dev/root"}'
+        values: '200+0x20'
+
+      - series: 'up{job="node",instance="localhost:9100"}'
+        values: '1+0x20'
+
+    alert_rule_test:
+      - eval_time: 4m30s
+        alertname: UbuntuTMFilesystemWarning
+        exp_alerts: []
+
+      - eval_time: 5m30s
+        alertname: UbuntuTMFilesystemWarning
+        exp_alerts:
+          - exp_labels:
+              device: /dev/root
+              fstype: ext4
+              instance: localhost:9100
+              job: node
+              mountpoint: /
+              severity: warning
+              host: ubuntu-tm
+            exp_annotations:
+              summary: "Filesystem / usage above 75%"
+              description: "Filesystem utilization has exceeded 75% for five minutes."
+
+  - interval: 30s
+    input_series:
+      - series: 'node_filesystem_size_bytes{job="node",instance="localhost:9100",fstype="ext4",mountpoint="/var/lib/monitoring",device="/dev/monitoring"}'
+        values: '1000+0x10'
+
+      - series: 'node_filesystem_avail_bytes{job="node",instance="localhost:9100",fstype="ext4",mountpoint="/var/lib/monitoring",device="/dev/monitoring"}'
+        values: '50+0x10'
+
+    alert_rule_test:
+      - eval_time: 1m30s
+        alertname: UbuntuTMFilesystemCritical
+        exp_alerts: []
+
+      - eval_time: 2m30s
+        alertname: UbuntuTMFilesystemCritical
+        exp_alerts:
+          - exp_labels:
+              device: /dev/monitoring
+              fstype: ext4
+              instance: localhost:9100
+              job: node
+              mountpoint: /var/lib/monitoring
+              severity: critical
+              host: ubuntu-tm
+            exp_annotations:
+              summary: "Filesystem /var/lib/monitoring usage above 90%"
+              description: "Filesystem utilization has exceeded 90% for two minutes."
+
+  - interval: 30s
+    input_series:
+      - series: 'up{job="node",instance="localhost:9100"}'
+        values: '0+0x10'
+
+    alert_rule_test:
+      - eval_time: 1m30s
+        alertname: UbuntuTMNodeExporterDown
+        exp_alerts: []
+
+      - eval_time: 2m30s
+        alertname: UbuntuTMNodeExporterDown
+        exp_alerts:
+          - exp_labels:
+              instance: localhost:9100
+              job: node
+              severity: critical
+              host: ubuntu-tm
+            exp_annotations:
+              summary: "Node Exporter unavailable on ubuntu-tm"

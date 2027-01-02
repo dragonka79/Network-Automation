@@ -1,0 +1,53 @@
+---
+groups:
+  - name: ubuntu-tm-self-monitoring
+    interval: 30s
+
+    rules:
+      - record: lab:filesystem_usage_percent
+        expr: |
+          100 * (
+            1 -
+            node_filesystem_avail_bytes{
+              job="node",
+              instance="localhost:9100",
+              fstype="ext4",
+              mountpoint=~"/|/var/lib/monitoring"
+            }
+            /
+            node_filesystem_size_bytes{
+              job="node",
+              instance="localhost:9100",
+              fstype="ext4",
+              mountpoint=~"/|/var/lib/monitoring"
+            }
+          )
+
+      - alert: UbuntuTMFilesystemWarning
+        expr: lab:filesystem_usage_percent >= 75
+        for: 5m
+        labels:
+          severity: warning
+          host: ubuntu-tm
+        annotations:
+          summary: "Filesystem {{ '{{' }} $labels.mountpoint {{ '}}' }} usage above 75%"
+          description: "Filesystem utilization has exceeded 75% for five minutes."
+
+      - alert: UbuntuTMFilesystemCritical
+        expr: lab:filesystem_usage_percent >= 90
+        for: 2m
+        labels:
+          severity: critical
+          host: ubuntu-tm
+        annotations:
+          summary: "Filesystem {{ '{{' }} $labels.mountpoint {{ '}}' }} usage above 90%"
+          description: "Filesystem utilization has exceeded 90% for two minutes."
+
+      - alert: UbuntuTMNodeExporterDown
+        expr: up{job="node",instance="localhost:9100"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          host: ubuntu-tm
+        annotations:
+          summary: "Node Exporter unavailable on ubuntu-tm"

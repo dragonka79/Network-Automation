@@ -1,0 +1,38 @@
+---
+- name: Test Prometheus self-monitoring rules
+  hosts: vlan210_servers
+  become: true
+  gather_facts: false
+
+  vars:
+    prometheus_tests_dir: /etc/prometheus/tests
+    prometheus_test_file: "{{ prometheus_tests_dir }}/self-monitoring.test.yml"
+
+  tasks:
+    - name: Create Prometheus tests directory
+      ansible.builtin.file:
+        path: "{{ prometheus_tests_dir }}"
+        state: directory
+        owner: root
+        group: prometheus
+        mode: "0750"
+
+    - name: Deploy Prometheus rule tests
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../../tests/prometheus-self-monitoring.test.yml"
+        dest: "{{ prometheus_test_file }}"
+        owner: root
+        group: prometheus
+        mode: "0640"
+
+    - name: Execute Prometheus rule tests
+      ansible.builtin.command:
+        cmd: "promtool test rules {{ prometheus_test_file }}"
+      register: prometheus_test_result
+      changed_when: false
+      when: not ansible_check_mode
+
+    - name: Display test results
+      ansible.builtin.debug:
+        var: prometheus_test_result.stdout_lines
+      when: not ansible_check_mode

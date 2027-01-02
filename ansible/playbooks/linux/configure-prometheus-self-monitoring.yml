@@ -1,0 +1,69 @@
+---
+- name: Configure Prometheus self-monitoring rules
+  hosts: vlan210_servers
+  become: true
+  gather_facts: false
+
+  vars:
+    prometheus_config: /etc/prometheus/prometheus.yml
+    prometheus_rules_dir: /etc/prometheus/rules
+    prometheus_rules_file: "{{ prometheus_rules_dir }}/self-monitoring.yml"
+
+  tasks:
+    - name: Create Prometheus rules directory
+      ansible.builtin.file:
+        path: "{{ prometheus_rules_dir }}"
+        state: directory
+        owner: root
+        group: prometheus
+        mode: "0750"
+
+    - name: Deploy self-monitoring rules
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../../templates/linux/prometheus-self-monitoring.yml.j2"
+        dest: "{{ prometheus_rules_file }}"
+        owner: root
+        group: prometheus
+        mode: "0640"
+        backup: true
+      notify: Reload Prometheus
+
+    - name: Register self-monitoring rules file
+      ansible.builtin.lineinfile:
+        path: "{{ prometheus_config }}"
+        insertafter: '^rule_files:'
+        line: '  - "{{ prometheus_rules_file }}"'
+        state: present
+        backup: true
+      notify: Reload Prometheus
+
+    - name: Validate Prometheus rules
+      ansible.builtin.command:
+        cmd: "promtool check rules {{ prometheus_rules_file }}"
+      changed_when: false
+      when: not ansible_check_mode
+
+    - name: Validate Prometheus configuration
+      ansible.builtin.command:
+        cmd: "promtool check config {{ prometheus_config }}"
+      changed_when: false
+      when: not ansible_check_mode
+
+    - name: Activate validated rules
+      ansible.builtin.meta: flush_handlers
+      when: not ansible_check_mode
+
+    - name: Verify Prometheus service is active
+      ansible.builtin.command:
+        cmd: systemctl is-active prometheus
+      register: prometheus_status
+      changed_when: false
+      failed_when: prometheus_status.stdout != "active"
+      when: not ansible_check_mode
+
+  handlers:
+    - name: Reload Prometheus
+      ansible.builtin.systemd_service:
+        name: prometheus
+        state: reloaded
+      when: not ansible_check_mode
